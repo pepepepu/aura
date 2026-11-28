@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Box, ColorDot, Cover, PageLayout, PillButton, SongPicker, Text, TextInput } from "../../components";
-import { readableTextColor } from "../../core/color";
+import {
+  Box,
+  ColorDot,
+  Column,
+  Cover,
+  PageLayout,
+  PillButton,
+  SongPicker,
+  Text,
+  TextInput,
+} from "../../components";
+import { lightenForInk } from "../../core/color";
 import { computeCompatibility, type CompatibilityResult } from "../../core/compatibility";
 import {
   buildCompatibilityQuery,
@@ -16,18 +26,34 @@ import { coverThumb, getSongPalette, getSongsByIds } from "../../services/music"
 import { getSavedName, saveName, shareOrCopy, whatsappLink } from "../../services/share";
 
 const TITLE = "Compatibilidade";
-
-const serif = "Instrument Serif";
-const garamond = "EB Garamond";
+const font = "Instrument Sans";
+const INK = "#141414";
 
 const urlFor = (query: string) => `${window.location.origin}/compatibilidade?${query}`;
+
+const Heading: React.FC<{ children: React.ReactNode; center?: boolean }> = ({ children, center }) => (
+  <Text $fontFamily={font} $fontSize={{ base: "2.2rem", lg: "2.8rem" }} $fontWeight="500" $lineHeight="1.05" $letterSpacing="-1px" $textAlign={center ? "center" : "left"} $color={INK}>
+    {children}
+  </Text>
+);
+
+const Body: React.FC<{ children: React.ReactNode; center?: boolean; size?: string }> = ({ children, center, size }) => (
+  <Text $fontFamily={font} $fontSize={size ?? "1.05rem"} $lineHeight="1.4" $textAlign={center ? "center" : "left"} $color={INK}>
+    {children}
+  </Text>
+);
+
+const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Text $fontFamily={font} $fontSize="0.85rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
+    {children}
+  </Text>
+);
 
 /* ------------------------------------------------------------------ */
 /* Escolha das músicas (usada por quem cria e por quem responde)       */
 /* ------------------------------------------------------------------ */
 
 interface ChooseStepProps {
-  color: string;
   heading: string;
   subheading: string;
   cta: string;
@@ -35,7 +61,7 @@ interface ChooseStepProps {
   onDone: (person: SharedPerson) => void;
 }
 
-const ChooseStep: React.FC<ChooseStepProps> = ({ color, heading, subheading, cta, initialName = "", onDone }) => {
+const ChooseStep: React.FC<ChooseStepProps> = ({ heading, subheading, cta, initialName = "", onDone }) => {
   const [name, setName] = useState(initialName);
   const [songs, setSongs] = useState<Song[]>([]);
   const cleanName = sanitizeName(name);
@@ -49,26 +75,17 @@ const ChooseStep: React.FC<ChooseStepProps> = ({ color, heading, subheading, cta
 
   return (
     <>
-      <Box $width="100%" $alignItems="flex-start" $gap="8px">
-        <Text $fontFamily={serif} $fontSize="2.6rem" $lineHeight="1" $color={color}>
-          {heading}
-        </Text>
-        <Text $fontFamily={garamond} $fontSize="1.15rem" $fontStyle="italic" $color={color}>
-          {subheading}
-        </Text>
-      </Box>
-      <TextInput
-        $color={color}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Seu nome"
-        aria-label="Seu nome"
-        maxLength={24}
-      />
-      <SongPicker selected={songs} onChange={setSongs} max={SONGS_PER_PERSON} color={color} />
-      <PillButton $color={color} $filled disabled={!ready} onClick={submit}>
-        {ready ? cta : `Escolha ${SONGS_PER_PERSON - songs.length} música(s)`}
-      </PillButton>
+      <Column>
+        <Heading>{heading}</Heading>
+        <Body>{subheading}</Body>
+        <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" maxLength={24} />
+        <PillButton disabled={!ready} onClick={submit}>
+          {ready ? cta : `Escolha ${SONGS_PER_PERSON - songs.length} música(s)`}
+        </PillButton>
+      </Column>
+      <Column>
+        <SongPicker selected={songs} onChange={setSongs} max={SONGS_PER_PERSON} color={INK} />
+      </Column>
     </>
   );
 };
@@ -77,40 +94,33 @@ const ChooseStep: React.FC<ChooseStepProps> = ({ color, heading, subheading, cta
 /* Convite pronto para enviar                                          */
 /* ------------------------------------------------------------------ */
 
-const InviteStep: React.FC<{ person: SharedPerson; color: string }> = ({ person, color }) => {
+const InviteStep: React.FC<{ person: SharedPerson }> = ({ person }) => {
   const [feedback, setFeedback] = useState("");
   const url = urlFor(buildCompatibilityQuery(person));
   const text = `${person.name} escolheu 5 músicas e quer saber se as suas auras combinam. Escolha as suas:`;
 
   const share = async () => {
     const outcome = await shareOrCopy({ title: "Aura · Compatibilidade", text, url });
-    setFeedback(outcome === "copied" ? "Link copiado!" : outcome === "failed" ? "Não deu para compartilhar. Copie o link abaixo." : "");
+    setFeedback(outcome === "copied" ? "Link copiado!" : outcome === "failed" ? "Não deu para compartilhar. Copie o link ao lado." : "");
   };
 
   return (
-    <Box $width="100%" $gap="18px">
-      <Text $fontFamily={serif} $fontSize="2.6rem" $lineHeight="1" $textAlign="center" $color={color}>
-        Sua aura está pronta para o encontro
-      </Text>
-      <Text $fontFamily={garamond} $fontSize="1.15rem" $fontStyle="italic" $textAlign="center" $color={color}>
-        Envie o convite para quem você quiser. Quando a pessoa escolher as músicas dela, vocês descobrem o quanto
-        combinam.
-      </Text>
-      <Box $flexDirection="row" $gap="10px" $flexWrap="wrap">
-        <PillButton $color={color} $filled onClick={share}>
-          Compartilhar convite
-        </PillButton>
-        <PillButton as="a" href={whatsappLink(text, url)} target="_blank" rel="noreferrer" $color={color}>
-          Enviar no WhatsApp
-        </PillButton>
-      </Box>
-      {feedback && (
-        <Text $fontFamily={garamond} $color={color}>
-          {feedback}
-        </Text>
-      )}
-      <TextInput $color={color} readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link do convite" />
-    </Box>
+    <>
+      <Column>
+        <Heading>Sua aura está pronta para o encontro</Heading>
+        <Body>Envie o convite. Quando a pessoa escolher as músicas dela, vocês descobrem o quanto combinam.</Body>
+      </Column>
+      <Column>
+        <Box $flexDirection="row" $gap="10px" $flexWrap="wrap" $justifyContent="flex-start">
+          <PillButton onClick={share}>Compartilhar convite</PillButton>
+          <PillButton as="a" href={whatsappLink(text, url)} target="_blank" rel="noreferrer">
+            Enviar no WhatsApp
+          </PillButton>
+        </Box>
+        <TextInput readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Link do convite" />
+        {feedback && <Body>{feedback}</Body>}
+      </Column>
+    </>
   );
 };
 
@@ -121,7 +131,7 @@ const InviteStep: React.FC<{ person: SharedPerson; color: string }> = ({ person,
 type ResultState =
   | { status: "loading" }
   | { status: "error" }
-  | { status: "done"; result: CompatibilityResult; songsA: Song[]; songsB: Song[] };
+  | { status: "done"; result: CompatibilityResult };
 
 function useCompatibility(a: SharedPerson | null, b: SharedPerson | null): ResultState | null {
   const [state, setState] = useState<ResultState | null>(null);
@@ -151,7 +161,7 @@ function useCompatibility(a: SharedPerson | null, b: SharedPerson | null): Resul
           { name: a.name, songs: songsA, palettes: palettesA },
           { name: b.name, songs: songsB, palettes: palettesB }
         );
-        if (!cancelled) setState({ status: "done", result, songsA, songsB });
+        if (!cancelled) setState({ status: "done", result });
       } catch (error) {
         console.error("Compatibilidade:", error);
         if (!cancelled) setState({ status: "error" });
@@ -167,11 +177,9 @@ function useCompatibility(a: SharedPerson | null, b: SharedPerson | null): Resul
   return state;
 }
 
-const AuraRow: React.FC<{ name: string; colors: string[]; color: string }> = ({ name, colors, color }) => (
+const AuraRow: React.FC<{ name: string; colors: string[] }> = ({ name, colors }) => (
   <Box $flexDirection="row" $justifyContent="space-between" $width="100%" $gap="12px">
-    <Text $fontFamily={serif} $fontSize="1.3rem" $color={color}>
-      {name}
-    </Text>
+    <Body size="1.1rem">{name}</Body>
     <Box $flexDirection="row" $gap="6px">
       {colors.map((c, i) => (
         <ColorDot key={`${c}-${i}`} $color={c} $size={24} title={c} />
@@ -180,103 +188,77 @@ const AuraRow: React.FC<{ name: string; colors: string[]; color: string }> = ({ 
   </Box>
 );
 
-const Insight: React.FC<{ label: string; color: string; children: React.ReactNode }> = ({ label, color, children }) => (
-  <Box $width="100%" $alignItems="flex-start" $gap="4px">
-    <Text $fontFamily={garamond} $fontSize="0.95rem" $fontStyle="italic" $color={color}>
-      {label}
-    </Text>
-    {children}
-  </Box>
-);
-
-const ResultView: React.FC<{
-  a: SharedPerson;
-  b: SharedPerson;
-  result: CompatibilityResult;
-  color: string;
-}> = ({ a, b, result, color }) => {
+const ResultView: React.FC<{ a: SharedPerson; b: SharedPerson; result: CompatibilityResult }> = ({ a, b, result }) => {
   const navigate = useNavigate();
   const [feedback, setFeedback] = useState("");
   const shareText = `${a.name} e ${b.name} têm ${result.score}% de compatibilidade musical no Aura: "${result.tier.title}". Descubra a sua:`;
+  const pair = result.bestPair;
 
   const share = async () => {
     const outcome = await shareOrCopy({ title: "Aura · Compatibilidade", text: shareText, url: window.location.href });
     setFeedback(outcome === "copied" ? "Link copiado!" : "");
   };
 
-  const pair = result.bestPair;
-
   return (
-    <Box $width="100%" $gap="26px">
-      <Box $gap="4px">
-        <Text $fontFamily={garamond} $fontSize="1.2rem" $fontStyle="italic" $color={color}>
+    <>
+      <Column $align="center">
+        <Body center>
           {a.name} & {b.name}
-        </Text>
-        <Text $fontFamily={serif} $fontSize="6.5rem" $lineHeight="1" $color={color} aria-label={`${result.score} por cento`}>
+        </Body>
+        <Text $fontFamily={font} $fontSize={{ base: "6rem", lg: "7.5rem" }} $fontWeight="500" $letterSpacing="-4px" $lineHeight="1" $color={INK} aria-label={`${result.score} por cento`}>
           {result.score}%
         </Text>
-        <Text $fontFamily={serif} $fontSize="2rem" $textAlign="center" $color={color}>
-          {result.tier.title}
-        </Text>
-        <Text $fontFamily={garamond} $fontSize="1.15rem" $textAlign="center" $color={color} $lineHeight="1.35">
-          {result.tier.text}
-        </Text>
-      </Box>
+        <Heading center>{result.tier.title}</Heading>
+        <Body center>{result.tier.text}</Body>
+      </Column>
 
-      <Box $width="100%" $gap="10px">
-        <AuraRow name={a.name} colors={result.auraA} color={color} />
-        <AuraRow name={b.name} colors={result.auraB} color={color} />
-        <AuraRow name="Vocês" colors={result.blended} color={color} />
-      </Box>
-
-      {pair && (
-        <Insight label="O ponto de encontro: as duas músicas que vibram na mesma cor" color={color}>
-          <Box $flexDirection="row" $gap="12px" $width="100%" $justifyContent="flex-start">
-            <Cover src={coverThumb(pair.a.cover, 200)} alt={`Capa de ${pair.a.title}`} $size={64} />
-            <Cover src={coverThumb(pair.b.cover, 200)} alt={`Capa de ${pair.b.title}`} $size={64} />
-            <Box $alignItems="flex-start" $flex={1}>
-              <Text $fontFamily={serif} $fontSize="1.1rem" $color={color}>
-                {pair.a.title} · {pair.b.title}
-              </Text>
-              <Text $fontFamily={garamond} $fontStyle="italic" $color={color}>
-                {pair.a.artist} e {pair.b.artist}
-              </Text>
+      <Column>
+        <Label>As auras</Label>
+        <Box $width="100%" $gap="10px">
+          <AuraRow name={a.name} colors={result.auraA} />
+          <AuraRow name={b.name} colors={result.auraB} />
+          <AuraRow name="Vocês" colors={result.blended} />
+        </Box>
+        {pair && (
+          <>
+            <Label>O ponto de encontro</Label>
+            <Box $flexDirection="row" $gap="12px" $width="100%" $justifyContent="flex-start">
+              <Cover src={coverThumb(pair.a.cover, 200)} alt={`Capa de ${pair.a.title}`} $size={64} />
+              <Cover src={coverThumb(pair.b.cover, 200)} alt={`Capa de ${pair.b.title}`} $size={64} />
+              <Box $alignItems="flex-start" $flex={1}>
+                <Body>
+                  {pair.a.title} · {pair.b.title}
+                </Body>
+                <Body size="0.9rem">
+                  {pair.a.artist} e {pair.b.artist}
+                </Body>
+              </Box>
             </Box>
-          </Box>
-        </Insight>
-      )}
-
-      <Insight label="Gêneros que vocês dividem" color={color}>
-        <Text $fontFamily={serif} $fontSize="1.3rem" $color={color}>
-          {result.sharedGenres.length ? result.sharedGenres.join(", ") : "Nenhum, cada uma traz um mundo novo"}
-        </Text>
-      </Insight>
-
-      {result.sharedArtists.length > 0 && (
-        <Insight label="Artistas em comum" color={color}>
-          <Text $fontFamily={serif} $fontSize="1.3rem" $color={color}>
-            {result.sharedArtists.join(", ")}
-          </Text>
-        </Insight>
-      )}
-
-      <Box $width="100%" $gap="10px">
-        <PillButton $color={color} $filled onClick={share}>
-          Compartilhar resultado
-        </PillButton>
-        <PillButton as="a" href={whatsappLink(shareText, window.location.href)} target="_blank" rel="noreferrer" $color={color}>
-          Enviar no WhatsApp
-        </PillButton>
-        <PillButton $color={color} onClick={() => navigate(`/compatibilidade?${buildCompatibilityQuery(b)}`, { replace: false })}>
-          Testar as músicas de {b.name} com outra pessoa
-        </PillButton>
-        {feedback && (
-          <Text $fontFamily={garamond} $color={color}>
-            {feedback}
-          </Text>
+          </>
         )}
-      </Box>
-    </Box>
+      </Column>
+
+      <Column>
+        <Label>Gêneros em comum</Label>
+        <Body size="1.2rem">{result.sharedGenres.length ? result.sharedGenres.join(", ") : "Nenhum, cada um traz um mundo novo"}</Body>
+        {result.sharedArtists.length > 0 && (
+          <>
+            <Label>Artistas em comum</Label>
+            <Body size="1.2rem">{result.sharedArtists.join(", ")}</Body>
+          </>
+        )}
+        <Box $gap="10px" $alignItems="flex-start" $margin="8px 0 0 0">
+          <PillButton onClick={share}>Compartilhar resultado</PillButton>
+          <PillButton as="a" href={whatsappLink(shareText, window.location.href)} target="_blank" rel="noreferrer">
+            Enviar no WhatsApp
+          </PillButton>
+          <PillButton onClick={() => navigate(`/compatibilidade?${buildCompatibilityQuery(b)}`)}>
+            Testar as músicas de {b.name} com outra pessoa
+          </PillButton>
+          {feedback && <Body>{feedback}</Body>}
+        </Box>
+      </Column>
+    </>
   );
 };
 
@@ -296,51 +278,46 @@ const Compatibilidade: React.FC = () => {
   useEffect(() => setCreatedInvite(null), [location.search]);
 
   const done = state?.status === "done" ? state : null;
-  const backgroundColor = done ? done.result.blendedBackground : theme.backgroundColor;
-  const colors = done ? [...done.result.blended, ...done.result.auraA.slice(0, 1)] : theme.colors;
-  const color = done ? readableTextColor(backgroundColor) : "#141414";
+  const backgroundColor = lightenForInk(done ? done.result.blendedBackground : theme.backgroundColor);
+  const colors = done ? [...done.result.blended, done.result.auraA[0] ?? backgroundColor] : theme.colors;
 
   let content: React.ReactNode;
   if (a && b) {
     if (!state || state.status === "loading") {
       content = (
-        <Text $fontFamily={serif} $fontSize="2rem" $textAlign="center" $color={color} $margin="30vh 0 0 0">
-          Misturando as auras de {a.name} e {b.name}...
-        </Text>
+        <Column $align="center">
+          <Heading center>
+            Misturando as auras de {a.name} e {b.name}...
+          </Heading>
+        </Column>
       );
     } else if (state.status === "error") {
       content = (
-        <Box $gap="16px" $margin="25vh 0 0 0">
-          <Text $fontFamily={serif} $fontSize="1.8rem" $textAlign="center" $color={color}>
-            Houve uma interferência cósmica e não conseguimos ler essas músicas.
-          </Text>
-          <PillButton $color={color} onClick={() => window.location.reload()}>
-            Tentar de novo
-          </PillButton>
-        </Box>
+        <Column $align="center">
+          <Heading center>Houve uma interferência cósmica e não conseguimos ler essas músicas.</Heading>
+          <PillButton onClick={() => window.location.reload()}>Tentar de novo</PillButton>
+        </Column>
       );
     } else {
-      content = <ResultView a={a} b={b} result={state.result} color={color} />;
+      content = <ResultView a={a} b={b} result={state.result} />;
     }
   } else if (a) {
     content = (
       <ChooseStep
-        color={color}
         heading={`${a.name} te chamou para um encontro de auras`}
-        subheading="Escolha 5 músicas que são a sua cara. As cores das capas e os gêneros vão dizer o quanto vocês combinam."
+        subheading="Escolha 5 músicas que são a sua cara."
         cta="Revelar nossa compatibilidade"
         initialName={getSavedName() === a.name ? "" : getSavedName()}
         onDone={(person) => navigate(`/compatibilidade?${buildCompatibilityQuery(a, person)}`)}
       />
     );
   } else if (createdInvite) {
-    content = <InviteStep person={createdInvite} color={color} />;
+    content = <InviteStep person={createdInvite} />;
   } else {
     content = (
       <ChooseStep
-        color={color}
         heading="As suas músicas combinam?"
-        subheading="Escolha 5 músicas que são a sua cara e mande o convite para alguém. O Aura lê as cores das capas e os gêneros para revelar a compatibilidade de vocês."
+        subheading="Escolha 5 músicas que são a sua cara e mande o convite para alguém."
         cta="Gerar meu convite"
         initialName={getSavedName()}
         onDone={setCreatedInvite}
@@ -349,7 +326,7 @@ const Compatibilidade: React.FC = () => {
   }
 
   return (
-    <PageLayout title={TITLE} colors={colors} backgroundColor={backgroundColor} textColor={color}>
+    <PageLayout title={TITLE} colors={colors} backgroundColor={backgroundColor} textColor={INK}>
       {content}
     </PageLayout>
   );

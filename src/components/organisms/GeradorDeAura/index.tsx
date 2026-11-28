@@ -51,7 +51,7 @@ const GeradorDeImagemAura: React.FC<GeradorDeImagemAuraProps> = ({
             border: "none",
             borderRadius: "50px",
             padding: "12px 20px",
-            fontFamily: "Instrument Serif, serif",
+            fontFamily: "Instrument Sans, sans-serif",
             fontSize: "1rem",
             cursor: "pointer",
             boxShadow: "0 4px 15px rgba(0,0,0,0.2)",
@@ -92,7 +92,7 @@ const GeradorDeImagemAura: React.FC<GeradorDeImagemAuraProps> = ({
               padding: "80px",
               boxSizing: "border-box",
               color: palette.text,
-              fontFamily: "Instrument Serif, serif",
+              fontFamily: "Instrument Sans, sans-serif",
             }}
           >
             <div

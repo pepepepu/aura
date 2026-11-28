@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import styled, { keyframes } from "styled-components";
-import { AuraBG, Box, Cover, GrainOverlay, PageLayout, PillButton, SVG, Text, TextInput } from "../../components";
-import { readableTextColor } from "../../core/color";
+import { AuraBG, Box, Column, Cover, GrainOverlay, LinkButton, PageLayout, PillButton, SVG, Text, TextInput } from "../../components";
+import { lightenForInk } from "../../core/color";
 import { drawDailyCard, localDateKey } from "../../core/tarot";
 import { sanitizeName } from "../../core/share";
 import type { Song } from "../../core/types";
@@ -10,8 +10,9 @@ import { coverThumb, searchSongs } from "../../services/music";
 import { getSavedName, saveName, shareOrCopy } from "../../services/share";
 import AuraSymbol from "../../assets/svg/aura.svg?react";
 
-const serif = "Instrument Serif";
-const garamond = "EB Garamond";
+
+const font = "Instrument Sans";
+const INK = "#141414";
 
 const magicGlow = keyframes`
   0% { opacity: 0.8; transform: scale(1.0); }
@@ -68,7 +69,7 @@ function useCardSong(title: string, artist: string, enabled: boolean): Song | nu
   return song;
 }
 
-const SongOfTheDay: React.FC<{ title: string; artist: string; color: string }> = ({ title, artist, color }) => {
+const SongOfTheDay: React.FC<{ title: string; artist: string }> = ({ title, artist }) => {
   const song = useCardSong(title, artist, true);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -92,62 +93,63 @@ const SongOfTheDay: React.FC<{ title: string; artist: string; color: string }> =
   const query = encodeURIComponent(`${title} ${artist}`);
 
   return (
-    <Box $width="100%" $alignItems="flex-start" $gap="10px">
-      <Text $fontFamily={garamond} $fontStyle="italic" $color={color}>
-        A música que a carta escolheu para o seu dia
-      </Text>
+    <>
+      <Label>A música do seu dia</Label>
       <Box $flexDirection="row" $gap="14px" $width="100%" $justifyContent="flex-start">
         {song && <Cover src={coverThumb(song.cover, 200)} alt={`Capa de ${title}`} $size={72} />}
         <Box $alignItems="flex-start" $flex={1}>
-          <Text $fontFamily={serif} $fontSize="1.5rem" $lineHeight="1.1" $color={color}>
+          <Text $fontFamily={font} $fontSize="1.4rem" $fontWeight="500" $lineHeight="1.1" $color={INK}>
             {title}
           </Text>
-          <Text $fontFamily={garamond} $fontStyle="italic" $color={color}>
+          <Text $fontFamily={font} $color={INK}>
             {artist}
           </Text>
         </Box>
       </Box>
       <Box $flexDirection="row" $gap="10px" $flexWrap="wrap" $justifyContent="flex-start">
-        {song?.previewUrl && (
-          <PillButton $color={color} $filled onClick={toggle}>
-            {playing ? "Pausar" : "Ouvir um trecho"}
-          </PillButton>
-        )}
-        <PillButton as="a" href={`https://open.spotify.com/search/${query}`} target="_blank" rel="noreferrer" $color={color}>
+        {song?.previewUrl && <PillButton onClick={toggle}>{playing ? "Pausar" : "Ouvir um trecho"}</PillButton>}
+        <PillButton as="a" href={`https://open.spotify.com/search/${query}`} target="_blank" rel="noreferrer">
           Spotify
         </PillButton>
-        <PillButton as="a" href={`https://music.youtube.com/search?q=${query}`} target="_blank" rel="noreferrer" $color={color}>
+        <PillButton as="a" href={`https://music.youtube.com/search?q=${query}`} target="_blank" rel="noreferrer">
           YouTube Music
         </PillButton>
       </Box>
-    </Box>
+    </>
   );
 };
 
-const AskName: React.FC<{ onDone: (name: string) => void; color: string }> = ({ onDone, color }) => {
+const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <Text $fontFamily={font} $fontSize="0.85rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
+    {children}
+  </Text>
+);
+
+const AskName: React.FC<{ onDone: (name: string) => void }> = ({ onDone }) => {
   const [name, setName] = useState("");
   const clean = sanitizeName(name);
   return (
-    <Box $width="100%" $gap="18px" $margin="18vh 0 0 0">
-      <Text $fontFamily={serif} $fontSize="2.6rem" $lineHeight="1" $textAlign="center" $color={color}>
-        Os arcanos querem saber seu nome
-      </Text>
-      <Text $fontFamily={garamond} $fontSize="1.15rem" $fontStyle="italic" $textAlign="center" $color={color}>
-        Cada pessoa recebe uma carta por dia, com uma cor e uma música para guiar a sua energia.
-      </Text>
-      <form
-        style={{ width: "100%", display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (clean) onDone(clean);
-        }}
-      >
-        <TextInput $color={color} value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" maxLength={24} />
-        <PillButton $color={color} $filled type="submit" disabled={!clean} style={{ color: "#1c1630" }}>
-          Tirar minha carta
-        </PillButton>
-      </form>
-    </Box>
+    <>
+      <Column>
+        <Text $fontFamily={font} $fontSize={{ base: "2.2rem", lg: "2.8rem" }} $fontWeight="500" $lineHeight="1.05" $letterSpacing="-1px" $color={INK}>
+          Os arcanos querem saber seu nome
+        </Text>
+      </Column>
+      <Column>
+        <form
+          style={{ width: "100%", display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (clean) onDone(clean);
+          }}
+        >
+          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" maxLength={24} />
+          <PillButton type="submit" disabled={!clean}>
+            Tirar minha carta
+          </PillButton>
+        </form>
+      </Column>
+    </>
   );
 };
 
@@ -160,8 +162,7 @@ const Tarot: React.FC = () => {
   const card = useMemo(() => (name ? drawDailyCard(name, today) : null), [name, today]);
 
   const palette = card?.colorPalette ?? ["#DF8FEE", "#E773B8", "#EB8079", "#EE9965", "#EFAD57"];
-  const backgroundColor = isRevealed ? palette[0] : "#1c1630";
-  const color = readableTextColor(backgroundColor);
+  const backgroundColor = lightenForInk(isRevealed ? palette[0] : "#cdb4ff");
 
   const chooseName = (value: string) => {
     saveName(value);
@@ -179,100 +180,91 @@ const Tarot: React.FC = () => {
   };
 
   return (
-    <PageLayout title="Tarot do dia" colors={palette.slice(1)} backgroundColor={backgroundColor} textColor={color}>
+    <PageLayout title="Tarot do dia" colors={palette.slice(1)} backgroundColor={backgroundColor} textColor={INK}>
       {!card ? (
-        <AskName onDone={chooseName} color={color} />
+        <AskName onDone={chooseName} />
       ) : (
-        <Box $width="100%" $gap="26px">
-          <Text $fontFamily={garamond} $fontSize="1.15rem" $fontStyle="italic" $textAlign="center" $color={color}>
-            {isRevealed ? `A carta de ${name} para hoje` : `${name}, sua carta de hoje aguarda. Toque para revelar.`}
-          </Text>
+        <>
+          <Column $align="center" $grow={showDetails ? 0.8 : 1}>
+            <Text $fontFamily={font} $fontSize="1rem" $textAlign="center" $color={INK}>
+              {isRevealed ? `A carta de ${name} para hoje` : `${name}, toque para revelar sua carta`}
+            </Text>
 
-          <CardWrapper $glowColor={isRevealed ? palette[2] ?? color : "#cdb4ff"} onClick={() => setIsRevealed(true)} aria-label="Revelar carta">
-            <motion.div
-              style={{ width: 210, height: 315, position: "relative", transformStyle: "preserve-3d" }}
-              animate={{ rotateY: isRevealed ? 180 : 0 }}
-              transition={{ duration: 0.8, ease: "easeInOut" }}
-              onAnimationComplete={() => isRevealed && setShowDetails(true)}
-            >
-              <div style={faceStyle}>
-                <Box $width="100%" $height="100%" $background="#f5f2ea" $padding="10px" $border="2px solid #f5f2ea">
-                  <GrainOverlay opacity={0.3} />
-                  <Box $width="100%" $height="100%" $border="1px solid #1c1630" $overflow="hidden">
-                    <SVG $width="200px" $color="#1c1630">
-                      <AuraSymbol />
-                    </SVG>
-                  </Box>
-                </Box>
-              </div>
-              <div style={{ ...faceStyle, transform: "rotateY(180deg) translateZ(1px)" }}>
-                <Box $width="100%" $height="100%" $border={`2px solid ${color}`}>
-                  <AuraBG width="100%" height="100%" colors={palette.slice(1)} backgroundColor={palette[0]} interactive={false} grainy>
-                    <Box $width="100%" $height="100%" $justifyContent="space-between">
-                      <Box $width="100%" $padding="20px">
-                        <Text $fontFamily={serif} $fontSize="1.1rem" $color={color}>
-                          {card.number}
-                        </Text>
-                      </Box>
-                      <Box $width="100%" $padding="10px" $background={color}>
-                        <Text $fontFamily={serif} $fontStyle="italic" $color={backgroundColor}>
-                          {card.card_en}
-                        </Text>
-                      </Box>
-                    </Box>
-                  </AuraBG>
-                </Box>
-              </div>
-            </motion.div>
-          </CardWrapper>
-
-          <AnimatePresence>
-            {showDetails && (
+            <CardWrapper $glowColor={isRevealed ? palette[2] ?? "#ffffff" : "#ffffff"} onClick={() => setIsRevealed(true)} aria-label="Revelar carta">
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 1, ease: "easeOut" }}
-                style={{ width: "100%", display: "flex", flexDirection: "column", gap: 24, alignItems: "center" }}
+                style={{ width: 210, height: 315, position: "relative", transformStyle: "preserve-3d" }}
+                animate={{ rotateY: isRevealed ? 180 : 0 }}
+                transition={{ duration: 0.8, ease: "easeInOut" }}
+                onAnimationComplete={() => isRevealed && setShowDetails(true)}
               >
-                <Box $gap="8px">
-                  <Text $fontFamily={serif} $fontSize="2.8rem" $lineHeight="1" $textAlign="center" $color={color}>
+                <div style={faceStyle}>
+                  <Box $width="100%" $height="100%" $background="#f5f2ea" $padding="10px" $border={`1px solid ${INK}`}>
+                    <GrainOverlay opacity={0.3} />
+                    <Box $width="100%" $height="100%" $border={`1px solid ${INK}`} $overflow="hidden">
+                      <SVG $width="200px" $color={INK}>
+                        <AuraSymbol />
+                      </SVG>
+                    </Box>
+                  </Box>
+                </div>
+                <div style={{ ...faceStyle, transform: "rotateY(180deg) translateZ(1px)" }}>
+                  <Box $width="100%" $height="100%" $border={`1px solid ${INK}`}>
+                    <AuraBG width="100%" height="100%" colors={palette.slice(1)} backgroundColor={lightenForInk(palette[0])} interactive={false} grainy>
+                      <Box $width="100%" $height="100%" $justifyContent="space-between">
+                        <Box $width="100%" $padding="20px">
+                          <Text $fontFamily={font} $fontSize="1.1rem" $color={INK}>
+                            {card.number}
+                          </Text>
+                        </Box>
+                        <Box $width="100%" $padding="10px" $background="#f5f2ea">
+                          <Text $fontFamily={font} $color={INK}>
+                            {card.card_en}
+                          </Text>
+                        </Box>
+                      </Box>
+                    </AuraBG>
+                  </Box>
+                </div>
+              </motion.div>
+            </CardWrapper>
+          </Column>
+
+          {showDetails && (
+            <>
+              <Column>
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, ease: "easeOut" }} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+                  <Text $fontFamily={font} $fontSize={{ base: "2.4rem", lg: "3rem" }} $fontWeight="500" $letterSpacing="-1px" $lineHeight="1" $color={INK}>
                     {card.card}
                   </Text>
-                  <Text $fontFamily={garamond} $fontSize="1.15rem" $textAlign="center" $lineHeight="1.35" $color={color}>
+                  <Text $fontFamily={font} $fontSize="1.05rem" $lineHeight="1.4" $color={INK}>
                     {card.meaning}
                   </Text>
-                </Box>
-
-                <SongOfTheDay title={card.song.title} artist={card.song.artist} color={color} />
-
-                <Box $gap="10px" $width="100%">
-                  <PillButton $color={color} onClick={share}>
-                    Compartilhar minha carta
-                  </PillButton>
-                  {feedback && (
-                    <Text $fontFamily={garamond} $color={color}>
-                      {feedback}
-                    </Text>
-                  )}
-                  <Text $fontFamily={garamond} $fontStyle="italic" $textAlign="center" $color={color}>
+                  <Box $flexDirection="row" $gap="16px" $flexWrap="wrap" $justifyContent="flex-start">
+                    <PillButton onClick={share}>Compartilhar minha carta</PillButton>
+                    <LinkButton
+                      onClick={() => {
+                        setName("");
+                        setIsRevealed(false);
+                        setShowDetails(false);
+                      }}
+                    >
+                      Não é {name}? Trocar nome
+                    </LinkButton>
+                  </Box>
+                  {feedback && <Text $fontFamily={font} $color={INK}>{feedback}</Text>}
+                  <Text $fontFamily={font} $fontSize="0.95rem" $color={INK} style={{ opacity: 0.7 }}>
                     Uma nova carta te espera amanhã.
                   </Text>
-                  <PillButton
-                    $color={color}
-                    style={{ border: "none", fontSize: "0.95rem", textDecoration: "underline" }}
-                    onClick={() => {
-                      setName("");
-                      setIsRevealed(false);
-                      setShowDetails(false);
-                    }}
-                  >
-                    Não é {name}? Trocar nome
-                  </PillButton>
-                </Box>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Box>
+                </motion.div>
+              </Column>
+              <Column>
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 0.3, ease: "easeOut" }} style={{ display: "flex", flexDirection: "column", gap: 14, width: "100%" }}>
+                  <SongOfTheDay title={card.song.title} artist={card.song.artist} />
+                </motion.div>
+              </Column>
+            </>
+          )}
+        </>
       )}
     </PageLayout>
   );

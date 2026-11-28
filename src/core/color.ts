@@ -82,3 +82,15 @@ export function relativeLuminance(hex: string): number {
 export function readableTextColor(background: string): string {
   return relativeLuminance(background) > 0.35 ? "#141414" : "#f5f2ea";
 }
+
+/**
+ * Clareia uma cor (misturando com branco) até o texto e as bordas pretas
+ * ficarem legíveis sobre ela. Cores que já são claras voltam iguais.
+ */
+export function lightenForInk(hex: string, minLuminance = 0.45): string {
+  let color = hex;
+  for (let weight = 0.1; relativeLuminance(color) < minLuminance && weight <= 1; weight += 0.1) {
+    color = mixHex(hex, "#ffffff", weight);
+  }
+  return color;
+}

@@ -51,7 +51,7 @@ const PrivacyPolicy: React.FC = () => {
 
         <Box>
           <Text
-            $fontFamily={"EB Garamond"}
+            $fontFamily={"Instrument Sans"}
             $fontSize={"4rem"}
             $fontWeight={"500"}
             $fontStyle={"italic"}
@@ -61,7 +61,7 @@ const PrivacyPolicy: React.FC = () => {
             Aura
           </Text>
           <Text
-            $fontFamily={"EB Garamond"}
+            $fontFamily={"Instrument Sans"}
             $fontSize={"1rem"}
             $fontWeight={"500"}
             $lineHeight={"1"}

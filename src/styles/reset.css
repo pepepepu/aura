@@ -135,3 +135,6 @@ table {
 strong {
   font-weight: 600;
 }
+body, input, button, textarea {
+  font-family: "Instrument Sans", sans-serif;
+}

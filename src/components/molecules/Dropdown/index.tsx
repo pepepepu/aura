@@ -106,7 +106,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
             <motion.div variants={menuItemVariants}>
               <Button onClick={onClose}>
                 <Text
-                  $fontFamily={"Instrument Serif"}
+                  $fontFamily={"Instrument Sans"}
                   $fontSize={"1.5rem"}
                   $color={textColor ? textColor : "#dddcdc"}
                 >
@@ -148,7 +148,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
                   }}
                 >
                   <Text
-                    $fontFamily={"Instrument Serif"}
+                    $fontFamily={"Instrument Sans"}
                     $fontSize={"2rem"}
                     $color={
                       option.disabled

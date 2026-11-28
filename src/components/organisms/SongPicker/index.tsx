@@ -24,36 +24,35 @@ const List = styled.ul`
 `;
 
 const Row = styled.button<{ $color: string }>`
+  box-sizing: border-box;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 6px 0;
   border: none;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.22);
-  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(20, 20, 20, 0.2);
+  background: transparent;
   color: ${({ $color }) => $color};
   text-align: left;
   cursor: pointer;
-  font-family: "EB Garamond", serif;
-
-  &:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.38);
-  }
+  font-family: "Instrument Sans", sans-serif;
 
   &:disabled {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: default;
   }
 `;
 
+/** No desktop a tela não rola, então a lista de resultados é curta. */
+const MAX_RESULTS = 4;
+
 const SongText: React.FC<{ song: Song; color: string }> = ({ song, color }) => (
   <Box $alignItems="flex-start" $flex={1} $overflow="hidden">
-    <Text $fontFamily="Instrument Serif" $fontSize="1.15rem" $color={color} $lineHeight="1.1">
+    <Text $fontFamily="Instrument Sans" $fontSize="1rem" $color={color} $lineHeight="1.15" $fontWeight="500">
       {song.title}
     </Text>
-    <Text $fontFamily="EB Garamond" $fontSize="0.95rem" $fontStyle="italic" $color={color}>
+    <Text $fontFamily="Instrument Sans" $fontSize="0.9rem" $color={color}>
       {song.artist}
     </Text>
   </Box>
@@ -102,12 +101,12 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
           {selected.map((song, i) => (
             <li key={song.id}>
               <Row $color={color} type="button" onClick={() => remove(song.id)} aria-label={`Remover ${song.title}`}>
-                <Text $fontFamily="Instrument Serif" $fontSize="1.1rem" $color={color}>
+                <Text $fontFamily="Instrument Sans" $fontSize="1.1rem" $color={color}>
                   {i + 1}
                 </Text>
-                <Cover src={coverThumb(song.cover)} alt="" $size={44} />
+                <Cover src={coverThumb(song.cover)} alt="" $size={40} />
                 <SongText song={song} color={color} />
-                <Text $fontFamily="EB Garamond" $fontSize="1.3rem" $color={color} aria-hidden>
+                <Text $fontFamily="Instrument Sans" $fontSize="1.3rem" $color={color} aria-hidden>
                   ×
                 </Text>
               </Row>
@@ -126,23 +125,23 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
             aria-label="Buscar música"
           />
           {status === "loading" && (
-            <Text $fontFamily="EB Garamond" $fontStyle="italic" $color={color}>
+            <Text $fontFamily="Instrument Sans" $fontStyle="italic" $color={color}>
               Procurando nas estrelas...
             </Text>
           )}
           {status === "error" && (
-            <Text $fontFamily="EB Garamond" $fontStyle="italic" $color={color}>
+            <Text $fontFamily="Instrument Sans" $fontStyle="italic" $color={color}>
               A busca falhou. Tente de novo em instantes.
             </Text>
           )}
           {results.length > 0 && (
             <List aria-label="Resultados da busca">
-              {results.map((song) => {
+              {results.slice(0, MAX_RESULTS).map((song) => {
                 const alreadyPicked = selected.some((s) => s.id === song.id);
                 return (
                   <li key={song.id}>
                     <Row $color={color} type="button" disabled={alreadyPicked} onClick={() => add(song)}>
-                      <Cover src={coverThumb(song.cover)} alt="" $size={44} />
+                      <Cover src={coverThumb(song.cover)} alt="" $size={40} />
                       <SongText song={song} color={color} />
                     </Row>
                   </li>

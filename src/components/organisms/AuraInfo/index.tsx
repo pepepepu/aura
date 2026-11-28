@@ -55,10 +55,10 @@ const AuraInfo: React.FC<AuraInfoProps> = ({ onClose, textColor }) => {
             <SVG $width="150px" $color={textColor}>
               <Aura02 />
             </SVG>
-            <Text $fontSize="3rem" $textAlign="center" $color={color} $fontFamily={"Instrument Serif"}>
+            <Text $fontSize="3rem" $textAlign="center" $color={color} $fontFamily={"Instrument Sans"}>
               Sua Carta
             </Text>
-            <Text $fontSize="1.1rem" $textAlign="center" $color={color} $fontFamily={"Instrument Serif"}>
+            <Text $fontSize="1.1rem" $textAlign="center" $color={color} $fontFamily={"Instrument Sans"}>
               Todos os dias, os 22 Arcanos Maiores se embaralham só para você. A carta que surge carrega uma cor, um significado e uma música escolhida para acompanhar a sua energia.<br></br><br></br>A carta é a mesma o dia inteiro. Amanhã, o baralho se mistura de novo.
             </Text>
           </Box>
@@ -70,10 +70,10 @@ const AuraInfo: React.FC<AuraInfoProps> = ({ onClose, textColor }) => {
             <SVG $width="150px" $color={textColor}>
               <Energia />
             </SVG>
-            <Text $fontSize="3rem" $textAlign="center" $color={color} $fontFamily={"Instrument Serif"}>
+            <Text $fontSize="3rem" $textAlign="center" $color={color} $fontFamily={"Instrument Sans"}>
               Compatibilidade
             </Text>
-            <Text $fontSize="1.1rem" $textAlign="center" $color={color} $fontFamily={"Instrument Serif"}>
+            <Text $fontSize="1.1rem" $textAlign="center" $color={color} $fontFamily={"Instrument Sans"}>
               Cada pessoa escolhe 5 músicas que são a sua cara. O Aura lê as cores de cada capa, compara as paletas das duas pessoas e soma os gêneros e artistas que vocês dividem.<br></br><br></br>Dessa mistura nasce a nota, a aura de vocês juntos e as duas músicas que vibram na mesma cor.<br></br><br></br>Tudo fica no link: nenhuma conta, nenhum login.
             </Text>
           </Box>
@@ -111,7 +111,7 @@ const AuraInfo: React.FC<AuraInfoProps> = ({ onClose, textColor }) => {
           $cursor={"pointer"}
         >
           <Text
-            $fontFamily={"Instrument Serif"}
+            $fontFamily={"Instrument Sans"}
             $fontSize={"1.5rem"}
             $color={textColor ? textColor : "#dddcdc"}
           >

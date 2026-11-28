@@ -1,52 +1,48 @@
 import styled from "styled-components";
 
-/** Campo de texto translúcido, no estilo do Aura. */
+const INK = "#141414";
+
+/** Campo de texto: mesmo traço dos botões, com cantos retos. */
 export const TextInput = styled.input<{ $color?: string }>`
   box-sizing: border-box;
   width: 100%;
-  padding: 14px 20px;
-  border-radius: 100px;
-  border: 1px solid ${({ $color }) => $color ?? "#141414"};
-  background: rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(12px);
-  color: ${({ $color }) => $color ?? "#141414"};
-  font-family: "EB Garamond", serif;
-  font-size: 1.15rem;
+  padding: 13px 18px;
+  border-radius: 0;
+  border: 1px solid ${INK};
+  background: transparent;
+  color: ${INK};
+  font-family: "Instrument Sans", sans-serif;
+  font-size: 1.05rem;
   outline: none;
 
   &::placeholder {
-    color: ${({ $color }) => $color ?? "#141414"};
-    opacity: 0.6;
-    font-style: italic;
+    color: ${INK};
+    opacity: 0.55;
   }
 
   &:focus-visible {
-    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+    outline: 2px solid ${INK};
+    outline-offset: 2px;
   }
 `;
 
-/** Botão principal em formato de pílula. */
-export const PillButton = styled.button<{ $color?: string; $filled?: boolean }>`
+/** Botão do Aura: sem fundo, só a borda preta, em formato de pílula. */
+export const PillButton = styled.button<{ $color?: string }>`
   box-sizing: border-box;
   max-width: 100%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 14px 28px;
+  padding: 12px 26px;
   border-radius: 100px;
-  border: 1px solid ${({ $color }) => $color ?? "#141414"};
-  background: ${({ $filled, $color }) => ($filled ? $color ?? "#141414" : "transparent")};
-  color: ${({ $filled, $color }) => ($filled ? "#f5f2ea" : $color ?? "#141414")};
-  font-family: "EB Garamond", serif;
-  font-size: 1.1rem;
+  border: 1px solid ${INK};
+  background: transparent;
+  color: ${INK};
+  font-family: "Instrument Sans", sans-serif;
+  font-size: 1rem;
   cursor: pointer;
-  transition: transform 0.2s ease, opacity 0.2s ease;
   text-decoration: none;
-
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
-  }
 
   &:disabled {
     opacity: 0.4;
@@ -54,9 +50,21 @@ export const PillButton = styled.button<{ $color?: string; $filled?: boolean }>`
   }
 
   &:focus-visible {
-    outline: 2px solid ${({ $color }) => $color ?? "#141414"};
+    outline: 2px solid ${INK};
     outline-offset: 3px;
   }
+`;
+
+/** Botão que é só texto sublinhado. */
+export const LinkButton = styled.button`
+  border: none;
+  background: none;
+  padding: 0;
+  color: ${INK};
+  font-family: "Instrument Sans", sans-serif;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  cursor: pointer;
 `;
 
 /** Bolinha de cor usada para mostrar uma aura. */
