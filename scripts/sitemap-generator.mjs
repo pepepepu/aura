@@ -11,9 +11,6 @@ async function generateSitemap() {
     { url: '/', priority: 1.00, changefreq: 'daily' },
     { url: '/privacy-policy', priority: 0.80, changefreq: 'monthly' },
     { url: '/terms-and-conditions', priority: 0.80, changefreq: 'monthly' },
-    { url: '/dashboard', priority: 0.90, changefreq: 'weekly' },
-    { url: '/minhaAura', priority: 0.90, changefreq: 'weekly' },
-    { url: '/auraSemanal', priority: 0.90, changefreq: 'weekly' },
   ];
 
   const allLinks = [

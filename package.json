@@ -1,7 +1,7 @@
 {
   "name": "aura",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -11,16 +11,13 @@
     "generate-sitemap": "node ./scripts/sitemap-generator.mjs"
   },
   "dependencies": {
-    "@google/generative-ai": "^0.24.1",
     "crypto-js": "^4.2.0",
     "html2canvas": "^1.4.1",
     "motion": "^12.23.6",
-    "node-fetch": "^3.3.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-icons": "^5.5.0",
     "react-router-dom": "^7.7.0",
-    "sass": "^1.89.2",
     "styled-components": "^6.1.19"
   },
   "devDependencies": {
@@ -36,7 +33,6 @@
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^16.3.0",
     "sitemap": "^8.0.0",
-    "ts-node": "^10.9.2",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.35.1",
     "vite": "^7.0.4",

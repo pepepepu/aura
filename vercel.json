@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "https://musical-aura.vercel.app"
+      "destination": "/index.html"
     }
   ]
 }
