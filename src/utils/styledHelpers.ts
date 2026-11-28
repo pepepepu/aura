@@ -24,42 +24,37 @@ export const formatSize = (value?: Size): string => {
   return value || "auto";
 };
 
-export const handleResponsiveProp = (
+type Breakpoint = keyof typeof breakpoints;
+const BREAKPOINT_ORDER: Breakpoint[] = ["sm", "md", "lg", "xl"];
+
+/**
+ * Gera o CSS de uma propriedade que pode ser um valor único
+ * ou um objeto por breakpoint ({ base, sm, md, lg, xl }).
+ */
+export const handleResponsiveProp = <T,>(
   cssProperty: string,
-  value: any,
-  formatter: (v: any) => string = (v) => v
+  value: ResponsiveProp<T> | undefined,
+  formatter: (v: T) => string = (v) => String(v)
 ) => {
   if (value === undefined) {
     return null;
   }
   if (typeof value !== "object" || value === null) {
     return css`
-      ${String.raw`${cssProperty}: ${formatter(value)};`}
+      ${String.raw`${cssProperty}: ${formatter(value as T)};`}
     `;
   }
+  const responsive = value as { base?: T } & Partial<Record<Breakpoint, T>>;
+  const base =
+    responsive.base !== undefined ? `${cssProperty}: ${formatter(responsive.base)};` : "";
+  const media = BREAKPOINT_ORDER.filter((bp) => responsive[bp] !== undefined)
+    .map(
+      (bp) =>
+        `@media (min-width: ${breakpoints[bp]}) { ${cssProperty}: ${formatter(responsive[bp] as T)}; }`
+    )
+    .join("\n");
   return css`
-    ${value.base !== undefined
-      ? `${cssProperty}: ${formatter(value.base)};`
-      : ""}
-    ${value.sm !== undefined
-      ? `@media (min-width: ${breakpoints.sm}) { ${cssProperty}: ${formatter(
-          value.sm
-        )}; }`
-      : ""}
-    ${value.md !== undefined
-      ? `@media (min-width: ${breakpoints.md}) { ${cssProperty}: ${formatter(
-          value.md
-        )}; }`
-      : ""}
-    ${value.lg !== undefined
-      ? `@media (min-width: ${breakpoints.lg}) { ${cssProperty}: ${formatter(
-          value.lg
-        )}; }`
-      : ""}
-    ${value.xl !== undefined
-      ? `@media (min-width: ${breakpoints.xl}) { ${cssProperty}: ${formatter(
-          value.xl
-        )}; }`
-      : ""}
+    ${base}
+    ${media}
   `;
 };

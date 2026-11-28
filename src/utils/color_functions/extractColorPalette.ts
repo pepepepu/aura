@@ -179,7 +179,7 @@ export async function extractColorPalette(
           ].map(rgbToHex),
         });
       } else {
-        let background = predominantColor;
+        const background = predominantColor;
         let text = mostSaturatedColor;
         const primaryContrast = getContrastRatio(background, text);
         if (primaryContrast < contrastThreshold) {

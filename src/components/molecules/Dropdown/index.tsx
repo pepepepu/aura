@@ -57,17 +57,11 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
 }) => {
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    window.localStorage.removeItem("spotify_token");
-    navigate("/");
-  };
-
   const allOptions = useMemo<MenuOption[]>(
     () => [
-      { label: "Tocando agora", onClick: () => navigate("/dashboard") },
-      { label: "Minha aura", onClick: () => navigate("/minhaAura") },
-      { label: "Energia da semana", onClick: () => navigate("/auraSemanal") },
-      { label: "Sair", onClick: handleLogout },
+      { label: "Início", onClick: () => navigate("/") },
+      { label: "Compatibilidade", onClick: () => navigate("/compatibilidade") },
+      { label: "Tarot do dia", onClick: () => navigate("/tarot") },
     ],
     [navigate],
   );

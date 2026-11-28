@@ -9,6 +9,8 @@ async function generateSitemap() {
 
   const staticRoutes = [
     { url: '/', priority: 1.00, changefreq: 'daily' },
+    { url: '/compatibilidade', priority: 0.90, changefreq: 'weekly' },
+    { url: '/tarot', priority: 0.90, changefreq: 'daily' },
     { url: '/privacy-policy', priority: 0.80, changefreq: 'monthly' },
     { url: '/terms-and-conditions', priority: 0.80, changefreq: 'monthly' },
   ];

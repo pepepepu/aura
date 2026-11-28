@@ -113,8 +113,7 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
             Para revelar sua aura, o Aura escuta com os olhos.
             <br />
             <br />
-            Após descobrir suas músicas favoritas com o <strong>Last.fm</strong>
-            , ele lê a alma visual de cada canção em sua <strong>capa</strong>.
+            Ele lê a alma visual de cada canção na sua <strong>capa</strong>.
             As cores mais vibrantes são extraídas e libertadas, transformando a
             arte que você vê na energia que você sente.
           </Text>
@@ -125,62 +124,28 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
               $fontSize={"1.5rem"}
               $textAlign="center"
             >
-              Como Começar
+              O que você pode fazer
             </Text>
-
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
               $fontFamily="Instrument Serif"
             >
-              <strong>1. Crie uma conta no Last.fm:</strong> Se você ainda não
-              tem, o primeiro passo é se registrar. É rápido e gratuito.
-              <a
-                href="https://www.last.fm/join"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  color: "inherit",
-                  fontWeight: "bold",
-                  textDecoration: "underline",
-                  marginLeft: "4px",
-                }}
-              >
-                Clique aqui para criar.
-              </a>
+              <strong>Compatibilidade musical:</strong> escolha 5 músicas, mande o convite para alguém e descubra o quanto as auras de vocês combinam, qual é a cor de vocês juntos e as duas músicas que vibram na mesma frequência.
             </Text>
-
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
               $fontFamily="Instrument Serif"
             >
-              <strong>2. Conecte seu Spotify:</strong> Nas configurações do
-              Last.fm, autorize a conexão com o Spotify. Assim, tudo que você
-              ouvir será registrado (isso se chama "scrobbling").
-              <a
-                href="https://www.last.fm/settings/applications"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  color: "inherit",
-                  fontWeight: "bold",
-                  textDecoration: "underline",
-                  marginLeft: "4px",
-                }}
-              >
-                Clique aqui para conectar.
-              </a>
+              <strong>Tarot do dia:</strong> tire uma carta dos Arcanos Maiores e receba uma cor, um significado e uma música para guiar o seu dia.
             </Text>
-
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
               $fontFamily="Instrument Serif"
             >
-              <strong>3. Volte e conecte-se ao Aura:</strong> Com tudo pronto,
-              basta fazer o login no Aura com sua conta Last.fm para que sua
-              energia musical seja revelada.
+              <strong>Sem conta, sem login:</strong> tudo funciona direto no navegador, e os resultados vivem no próprio link.
             </Text>
           </Box>
 

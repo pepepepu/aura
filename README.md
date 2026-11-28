@@ -6,95 +6,78 @@
 
 > _"Sintonize sua alma com a melodia do seu eu. Qual é a cor da sua aura?"_
 
+[![CI](https://github.com/pepepepu/aura/actions/workflows/ci.yml/badge.svg)](https://github.com/pepepepu/aura/actions/workflows/ci.yml)
+
+**✨ Experimente agora: [musical-aura.vercel.app](https://musical-aura.vercel.app)** (sem conta, sem login)
+
 ## 🔮 O que é o Aura?
 
 A música que te habita não pede apenas para ser ouvida. Ela sussurra, arrepia, pulsa nas veias. Mas... e se você pudesse encará-la? Ver a cor da sua própria melancolia, a forma da sua euforia?
 
-**Aura** é o espelho da sua alma sonora. Conectado às memórias e rastros do seu Last.fm, ele traduz o que vibra dentro de você em uma dança de luz, uma paisagem que é só sua. Seus hábitos se despem para revelar sua essência em um balé de cores vivas.
-
-Não seja apenas o ouvinte. Venha **tocar, enxergar e se tornar** a sua música.
+**Aura** lê a alma visual de cada canção na sua capa. As cores mais vibrantes são extraídas e libertadas, e viram a energia que você sente.
 
 ## 🎶 O que você pode fazer?
 
-Explore os feitiços musicais que o Aura conjura pra você:
+### 💞 Compatibilidade musical
 
-<p align="center">
-<img src="./src/assets/images/home.jpg" alt="Captura de Tela - Tocando Agora" width="24%"/>
-<img src="./src/assets/images/energia-semanal.jpg" alt="Captura de Tela - Energia da Semana" width="24%"/>
-<img src="./src/assets/images/minha-aura.jpg" alt="Captura de Tela - Minha Aura" width="24%"/>
-<img src="./src/assets/images/constelacao.jpg" alt="Captura de Tela - Constelação" width="24%"/>
-</p>
+Escolha 5 músicas que são a sua cara e mande o convite para alguém. Quando a outra pessoa escolher as dela, o Aura revela:
 
-### 🌈 Tocando Agora
+- a **nota de compatibilidade** de vocês e o que ela diz sobre a dupla;
+- a **aura de cada um** e a **aura de vocês juntos**, misturando as cores;
+- **o ponto de encontro**: as duas músicas, uma de cada pessoa, que vibram na mesma cor;
+- os **gêneros e artistas** que vocês dividem.
 
-A música tocou, o Aura sentiu. Veja **em tempo real** qual é a aura da sua vibe atual cores e animações que traduzem sua trilha sonora do momento.
+Tudo vive no link. Não existe conta, login nem banco de dados.
 
-### 🌀 Energia da semana
+### 🔮 Tarot do dia
 
-Aqui é onde a 9 músicas mais ouvidas pelo usuário revelam suas 9 cores da semana. Entre elas, a Cor Pai guia a escolha de um número angelical e palavras que traduzem a vibração que o universo reservou com base no que foi ouvido.
+Os 22 Arcanos Maiores se embaralham para você todos os dias. A carta que surge traz uma cor, um significado e uma música para guiar a sua energia, com um trecho para ouvir na hora.
 
-### 💖 Minha Aura
+## 🧠 Como funciona
 
-Minha Aura mergulha na canção que mais tocou sua alma, colhe as cores que dançam em suas notas e as traduz em palavras que revelam a luz, a sombra e o sopro da energia que você carrega.
+```
+Capa do álbum ──► canvas ──► paleta de cores (algoritmo próprio, contraste WCAG)
+                                   │
+5 músicas de cada pessoa ──────────┤
+                                   ▼
+                 distância perceptual entre as paletas (CIELAB, ΔE)
+               + gêneros em comum + artistas e músicas em comum
+                                   │
+                                   ▼
+                      nota de 40 a 99, aura misturada,
+                    par de músicas com as cores mais próximas
+```
 
-### 🌠 Constelação
+- **Motor puro e testado.** A lógica fica em `src/core` (cores, compatibilidade, links, tarot), sem depender de React, e é coberta por testes com Vitest.
+- **Funções serverless como fronteira.** `api/songs.ts` consulta o catálogo (iTunes Search API) e `api/cover.ts` repassa as capas pelo nosso domínio, para o canvas conseguir ler os pixels. Trocar de provedor de músicas mexe em um arquivo só.
+- **Estado na URL.** O convite e o resultado são links (`/compatibilidade?na=Ana&a=…&nb=Bia&b=…`), então qualquer resultado pode ser compartilhado e reaberto.
 
-Constelação nasce da sua música mais ouvida, traçando nos céus os gêneros que moldam seu som. Sete pontos se acendem e se unem em desenho único, enquanto uma estrela real (escolhida pela vibração do seu gênero principal) torna-se guia da sua jornada musical.
-
-### 🤫 Em Breve: Synesthetic
-
-_Shhh..._ vem aí algo mágico. Uma experiência **sinestésica em tempo real**, onde cada som se transforma em luz e movimento na sua tela. Mas ó 🤫 segredo nosso por enquanto, tá?
+> 📜 O Aura começou integrado ao Last.fm. Quando a API do Last.fm passou a exigir assinatura paga (dezembro de 2026) e o Spotify limitou apps em modo de desenvolvimento a 5 usuários, o projeto foi redesenhado para não depender de conta em plataforma nenhuma.
 
 ## 🚀 Por trás da mágica
 
-As tecnologias que manifestam essa energia:
-
-- **React**: O núcleo onde a energia da sua alma musical toma forma.
-- **TypeScript**: A sintonia fina que garante que cada vibração se mantenha pura e coesa.
-- **Framer Motion**: Porque uma aura verdadeira precisa pulsar e fluir em movimento.
-- **Styled-components**: O espectro de cores que dá vida e corpo à sua energia.
-- **React Router DOM**: O mapa para navegar pelas diferentes camadas da sua própria Aura.
-- **LastFM API**: O canal que conecta a Aura diretamente à frequência da sua alma musical.
+- **React 19 + TypeScript** no front-end, com **Vite**.
+- **Motion** e **styled-components** para as auras em movimento.
+- **Vercel Serverless Functions** para a busca de músicas e o proxy das capas.
+- **Vitest** para os testes e **GitHub Actions** para lint, testes e build a cada push.
 
 ## 🛠️ Quer sentir essa energia de perto?
 
-Simples, explorador(a) da sua própria essência! Basta seguir os passos para sintonizar:
+Não precisa de nenhuma chave de API.
 
 ```bash
-# Clone o repositório
 git clone https://github.com/pepepepu/aura.git
-
-# Entre na pasta
 cd aura
-
-# Instale os feitiços (dependências)
 npm install
 
-# Configure suas relíquias secretas (variáveis de ambiente)
-# Copie o .env.example para .env e preencha suas chaves mágicas:
-cp .env.example .env
-```
-
-```env
-# Públicas (vão para o navegador, prefixo VITE_)
-VITE_LASTFM_API_KEY="sua_chave_api_lastfm"
-VITE_LASTFM_CALLBACK_URI="http://localhost:3000/callback"
-
-# Secretas (ficam só nas funções serverless em /api, nunca no navegador)
-LASTFM_API_KEY="sua_chave_api_lastfm"
-LASTFM_SHARED_SECRET="seu_segredo_compartilhado_lastfm"
-SPOTIFY_CLIENT_ID="seu_client_id_spotify"
-SPOTIFY_CLIENT_SECRET="seu_client_secret_spotify"
-```
-
-> 🔐 Os segredos do Last.fm e do Spotify são usados apenas em Vercel Serverless Functions (`api/lastfm-session.ts` e `api/spotify-search.ts`). O front-end só conversa com essas rotas, então nenhuma chave secreta vai parar no bundle do navegador.
-
-```bash
-# Invoque o Aura localmente (front-end + funções serverless)
+# Front-end + funções serverless em http://localhost:3000
 npx vercel dev
+
+# Testes
+npm test
 ```
 
-Abra o navegador em `localhost:3000` e... **deixe a energia fluir!** 🌠
+`npm run dev` sobe só o front-end com o Vite. A busca de músicas depende das funções em `/api`, por isso use o `vercel dev` para testar tudo.
 
 ## 💌 Bora trocar uma ideia?
 
