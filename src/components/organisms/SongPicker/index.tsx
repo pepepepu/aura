@@ -36,7 +36,7 @@ const Row = styled.button<{ $color: string }>`
   color: ${({ $color }) => $color};
   text-align: left;
   cursor: pointer;
-  font-family: "Instrument Sans", sans-serif;
+  font-family: "Instrument Serif", serif;
 
   &:disabled {
     opacity: 0.4;
@@ -49,10 +49,10 @@ const MAX_RESULTS = 4;
 
 const SongText: React.FC<{ song: Song; color: string }> = ({ song, color }) => (
   <Box $alignItems="flex-start" $flex={1} $overflow="hidden">
-    <Text $fontFamily="Instrument Sans" $fontSize="1rem" $color={color} $lineHeight="1.15" $fontWeight="500">
+    <Text $fontFamily="Instrument Serif" $fontSize="1.2rem" $color={color} $lineHeight="1.1">
       {song.title}
     </Text>
-    <Text $fontFamily="Instrument Sans" $fontSize="0.9rem" $color={color}>
+    <Text $fontFamily="Instrument Serif" $fontSize="1.05rem" $color={color}>
       {song.artist}
     </Text>
   </Box>
@@ -101,12 +101,12 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
           {selected.map((song, i) => (
             <li key={song.id}>
               <Row $color={color} type="button" onClick={() => remove(song.id)} aria-label={`Remover ${song.title}`}>
-                <Text $fontFamily="Instrument Sans" $fontSize="1.1rem" $color={color}>
+                <Text $fontFamily="Instrument Serif" $fontSize="1.1rem" $color={color}>
                   {i + 1}
                 </Text>
                 <Cover src={coverThumb(song.cover)} alt="" $size={40} />
                 <SongText song={song} color={color} />
-                <Text $fontFamily="Instrument Sans" $fontSize="1.3rem" $color={color} aria-hidden>
+                <Text $fontFamily="Instrument Serif" $fontSize="1.3rem" $color={color} aria-hidden>
                   ×
                 </Text>
               </Row>
@@ -125,12 +125,12 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
             aria-label="Buscar música"
           />
           {status === "loading" && (
-            <Text $fontFamily="Instrument Sans" $fontStyle="italic" $color={color}>
+            <Text $fontFamily="Instrument Serif" $fontStyle="italic" $color={color}>
               Procurando nas estrelas...
             </Text>
           )}
           {status === "error" && (
-            <Text $fontFamily="Instrument Sans" $fontStyle="italic" $color={color}>
+            <Text $fontFamily="Instrument Serif" $fontStyle="italic" $color={color}>
               A busca falhou. Tente de novo em instantes.
             </Text>
           )}

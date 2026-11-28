@@ -51,7 +51,7 @@ const Text = styled.p<TextProps>`
     handleResponsiveProp("letter-spacing", $letterSpacing)}
   ${({ $maxWidth = "none" }) => handleResponsiveProp("max-width", $maxWidth)}
 
-  font-family: ${({ $fontFamily }) => $fontFamily || "Instrument Sans"};
+  font-family: ${({ $fontFamily }) => $fontFamily || "Instrument Serif"};
   color: ${({ $color }) => $color || "#141414"};
   transition: ${({ $transition }) => $transition};
   text-decoration: ${({ $textDecoration }) => $textDecoration || "none"};

@@ -26,7 +26,7 @@ import { coverThumb, getSongPalette, getSongsByIds } from "../../services/music"
 import { getSavedName, saveName, shareOrCopy, whatsappLink } from "../../services/share";
 
 const TITLE = "Compatibilidade";
-const font = "Instrument Sans";
+const font = "Instrument Serif";
 const INK = "#141414";
 
 const urlFor = (query: string) => `${window.location.origin}/compatibilidade?${query}`;
@@ -38,13 +38,13 @@ const Heading: React.FC<{ children: React.ReactNode; center?: boolean }> = ({ ch
 );
 
 const Body: React.FC<{ children: React.ReactNode; center?: boolean; size?: string }> = ({ children, center, size }) => (
-  <Text $fontFamily={font} $fontSize={size ?? "1.05rem"} $lineHeight="1.4" $textAlign={center ? "center" : "left"} $color={INK}>
+  <Text $fontFamily={font} $fontSize={size ?? "1.2rem"} $lineHeight="1.4" $textAlign={center ? "center" : "left"} $color={INK}>
     {children}
   </Text>
 );
 
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text $fontFamily={font} $fontSize="0.85rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
+  <Text $fontFamily={font} $fontSize="0.95rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
     {children}
   </Text>
 );
@@ -179,7 +179,7 @@ function useCompatibility(a: SharedPerson | null, b: SharedPerson | null): Resul
 
 const AuraRow: React.FC<{ name: string; colors: string[] }> = ({ name, colors }) => (
   <Box $flexDirection="row" $justifyContent="space-between" $width="100%" $gap="12px">
-    <Body size="1.1rem">{name}</Body>
+    <Body size="1.25rem">{name}</Body>
     <Box $flexDirection="row" $gap="6px">
       {colors.map((c, i) => (
         <ColorDot key={`${c}-${i}`} $color={c} $size={24} title={c} />
@@ -205,7 +205,7 @@ const ResultView: React.FC<{ a: SharedPerson; b: SharedPerson; result: Compatibi
         <Body center>
           {a.name} & {b.name}
         </Body>
-        <Text $fontFamily={font} $fontSize={{ base: "6rem", lg: "7.5rem" }} $fontWeight="500" $letterSpacing="-4px" $lineHeight="1" $color={INK} aria-label={`${result.score} por cento`}>
+        <Text $fontFamily={font} $fontSize={{ base: "6rem", lg: "7.5rem" }} $fontWeight="500" $letterSpacing="-2px" $lineHeight="1" $color={INK} aria-label={`${result.score} por cento`}>
           {result.score}%
         </Text>
         <Heading center>{result.tier.title}</Heading>
@@ -229,7 +229,7 @@ const ResultView: React.FC<{ a: SharedPerson; b: SharedPerson; result: Compatibi
                 <Body>
                   {pair.a.title} · {pair.b.title}
                 </Body>
-                <Body size="0.9rem">
+                <Body size="1.05rem">
                   {pair.a.artist} e {pair.b.artist}
                 </Body>
               </Box>
@@ -240,11 +240,11 @@ const ResultView: React.FC<{ a: SharedPerson; b: SharedPerson; result: Compatibi
 
       <Column>
         <Label>Gêneros em comum</Label>
-        <Body size="1.2rem">{result.sharedGenres.length ? result.sharedGenres.join(", ") : "Nenhum, cada um traz um mundo novo"}</Body>
+        <Body size="1.35rem">{result.sharedGenres.length ? result.sharedGenres.join(", ") : "Nenhum, cada um traz um mundo novo"}</Body>
         {result.sharedArtists.length > 0 && (
           <>
             <Label>Artistas em comum</Label>
-            <Body size="1.2rem">{result.sharedArtists.join(", ")}</Body>
+            <Body size="1.35rem">{result.sharedArtists.join(", ")}</Body>
           </>
         )}
         <Box $gap="10px" $alignItems="flex-start" $margin="8px 0 0 0">

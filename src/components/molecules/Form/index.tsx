@@ -11,8 +11,8 @@ export const TextInput = styled.input<{ $color?: string }>`
   border: 1px solid ${INK};
   background: transparent;
   color: ${INK};
-  font-family: "Instrument Sans", sans-serif;
-  font-size: 1.05rem;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.2rem;
   outline: none;
 
   &::placeholder {
@@ -39,8 +39,8 @@ export const PillButton = styled.button<{ $color?: string }>`
   border: 1px solid ${INK};
   background: transparent;
   color: ${INK};
-  font-family: "Instrument Sans", sans-serif;
-  font-size: 1rem;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.15rem;
   cursor: pointer;
   text-decoration: none;
 
@@ -61,8 +61,8 @@ export const LinkButton = styled.button`
   background: none;
   padding: 0;
   color: ${INK};
-  font-family: "Instrument Sans", sans-serif;
-  font-size: 0.95rem;
+  font-family: "Instrument Serif", serif;
+  font-size: 1.1rem;
   text-decoration: underline;
   cursor: pointer;
 `;

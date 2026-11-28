@@ -11,7 +11,7 @@ import { getSavedName, saveName, shareOrCopy } from "../../services/share";
 import AuraSymbol from "../../assets/svg/aura.svg?react";
 
 
-const font = "Instrument Sans";
+const font = "Instrument Serif";
 const INK = "#141414";
 
 const magicGlow = keyframes`
@@ -120,7 +120,7 @@ const SongOfTheDay: React.FC<{ title: string; artist: string }> = ({ title, arti
 };
 
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Text $fontFamily={font} $fontSize="0.85rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
+  <Text $fontFamily={font} $fontSize="0.95rem" $letterSpacing="0.5px" $color={INK} style={{ textTransform: "uppercase", opacity: 0.7 }}>
     {children}
   </Text>
 );
@@ -186,7 +186,7 @@ const Tarot: React.FC = () => {
       ) : (
         <>
           <Column $align="center" $grow={showDetails ? 0.8 : 1}>
-            <Text $fontFamily={font} $fontSize="1rem" $textAlign="center" $color={INK}>
+            <Text $fontFamily={font} $fontSize="1.15rem" $textAlign="center" $color={INK}>
               {isRevealed ? `A carta de ${name} para hoje` : `${name}, toque para revelar sua carta`}
             </Text>
 
@@ -236,7 +236,7 @@ const Tarot: React.FC = () => {
                   <Text $fontFamily={font} $fontSize={{ base: "2.4rem", lg: "3rem" }} $fontWeight="500" $letterSpacing="-1px" $lineHeight="1" $color={INK}>
                     {card.card}
                   </Text>
-                  <Text $fontFamily={font} $fontSize="1.05rem" $lineHeight="1.4" $color={INK}>
+                  <Text $fontFamily={font} $fontSize="1.2rem" $lineHeight="1.4" $color={INK}>
                     {card.meaning}
                   </Text>
                   <Box $flexDirection="row" $gap="16px" $flexWrap="wrap" $justifyContent="flex-start">

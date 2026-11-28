@@ -4,7 +4,7 @@ import styled from "styled-components";
 import { AuraBG, AuraPopUp, Box, LinkButton, PillButton, Text } from "../../components";
 import { useRotatingTheme } from "../../hooks/useRotatingTheme";
 
-const font = "Instrument Sans";
+const font = "Instrument Serif";
 
 /** Opções lado a lado no desktop e empilhadas no celular. */
 const Options = styled.div`
@@ -36,10 +36,10 @@ const SplashScreen: React.FC = () => {
         </Box>
 
         <Box $width="100%">
-          <Text $fontFamily={font} $fontSize="4rem" $fontWeight="500" $letterSpacing="-3px" $lineHeight="1">
+          <Text $fontFamily={font} $fontSize="4.5rem" $fontStyle="italic" $letterSpacing="-2px" $lineHeight="1">
             aura
           </Text>
-          <Text $fontFamily={font} $fontSize="1.15rem">
+          <Text $fontFamily={font} $fontSize="1.35rem" $fontStyle="italic">
             sua música, sua energia
           </Text>
         </Box>

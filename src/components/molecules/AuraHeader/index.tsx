@@ -48,7 +48,7 @@ const AuraHeader: React.FC<AuraHeaderProps> = ({
       </Button>
 
       <Text
-        $fontFamily={"Instrument Sans"}
+        $fontFamily={"Instrument Serif"}
         $fontSize={"1.2rem"}
         $fontWeight={"400"}
         $color={textColor}

@@ -70,7 +70,7 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
           <Text
             $fontSize={"1.8rem"}
             $fontWeight={"800"}
-            $fontFamily={"Instrument Sans"}
+            $fontFamily={"Instrument Serif"}
             $color={"#333"}
           >
             X
@@ -89,7 +89,7 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
         $padding="20px"
       >
         <Text
-          $fontFamily={"Instrument Sans"}
+          $fontFamily={"Instrument Serif"}
           $fontSize={"2.5rem"}
           $textAlign="center"
         >
@@ -105,7 +105,7 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
           $padding={{ base: "0 10px", md: "0 20px" }}
         >
           <Text
-            $fontFamily={"Instrument Sans"}
+            $fontFamily={"Instrument Serif"}
             $fontSize={{ base: "1.2rem", md: "1.4rem" }}
             $fontWeight={"400"}
             $textAlign="center"
@@ -120,7 +120,7 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
 
           <Box $width="100%" $alignItems="flex-start" $gap="15px">
             <Text
-              $fontFamily={"Instrument Sans"}
+              $fontFamily={"Instrument Serif"}
               $fontSize={"1.5rem"}
               $textAlign="center"
             >
@@ -129,28 +129,28 @@ const AuraPopUp: React.FC<AuraPopUpProps> = ({ onClose }) => {
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
-              $fontFamily="Instrument Sans"
+              $fontFamily="Instrument Serif"
             >
               <strong>Compatibilidade musical:</strong> escolha 5 músicas, mande o convite para alguém e descubra o quanto as auras de vocês combinam, qual é a cor de vocês juntos e as duas músicas que vibram na mesma frequência.
             </Text>
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
-              $fontFamily="Instrument Sans"
+              $fontFamily="Instrument Serif"
             >
               <strong>Tarot do dia:</strong> tire uma carta dos Arcanos Maiores e receba uma cor, um significado e uma música para guiar o seu dia.
             </Text>
             <Text
               $textAlign={"justify"}
               style={{ textIndent: "-20px", marginLeft: "20px" }}
-              $fontFamily="Instrument Sans"
+              $fontFamily="Instrument Serif"
             >
               <strong>Sem conta, sem login:</strong> tudo funciona direto no navegador, e os resultados vivem no próprio link.
             </Text>
           </Box>
 
           <Text
-            $fontFamily={"Instrument Sans"}
+            $fontFamily={"Instrument Serif"}
             $fontSize={{ base: "1.2rem", md: "1.4rem" }}
             $fontWeight={"500"}
             $textAlign="center"
