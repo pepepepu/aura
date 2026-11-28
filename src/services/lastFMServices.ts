@@ -267,68 +267,29 @@ export const getArtistTopGenres = async (
   }
 };
 
-// --- SEÇÃO SPOTIFY (Client Credentials) ---
-const SPOTIFY_CLIENT_ID = import.meta.env.VITE_SPOTIFY_CLIENT_ID;
-const SPOTIFY_CLIENT_SECRET = import.meta.env.VITE_SPOTIFY_CLIENT_SECRET;
-
-let spotifyToken: { value: string | null; expires: number } = {
-  value: null,
-  expires: 0,
-};
-
-async function getSpotifyClientToken(): Promise<string | null> {
-  if (spotifyToken.value && Date.now() < spotifyToken.expires) {
-    return spotifyToken.value;
-  }
-
-  const authString = btoa(`${SPOTIFY_CLIENT_ID}:${SPOTIFY_CLIENT_SECRET}`);
-  const response = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${authString}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials",
-  });
-
-  if (!response.ok) {
-    console.error("Falha ao obter token de cliente do Spotify");
-    return null;
-  }
-
-  const data = await response.json();
-  spotifyToken = {
-    value: data.access_token,
-    expires: Date.now() + (data.expires_in - 60) * 1000,
-  };
-  return spotifyToken.value;
-}
+// --- SEÇÃO SPOTIFY ---
+// A busca passa pela função serverless /api/spotify-search,
+// que guarda o client secret no servidor.
 
 export async function searchTrackOnSpotify(
   trackName: string,
   artistName: string
 ): Promise<any | null> {
-  const token = await getSpotifyClientToken();
-  if (!token) return null;
-
   const cleanTrackName = trackName.replace(/\s\(.+\)/, "").trim();
-
-  const query = encodeURIComponent(
-    `track:${cleanTrackName} artist:${artistName}`
-  );
-  const url = `https://api.spotify.com/v1/search?q=${query}&type=track&limit=1`;
+  const params = new URLSearchParams({
+    track: cleanTrackName,
+    artist: artistName,
+  });
 
   try {
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const response = await fetch(`/api/spotify-search?${params}`);
     if (!response.ok) {
       console.error("Erro na busca do Spotify:", await response.text());
       return null;
     }
 
     const data = await response.json();
-    return data.tracks.items[0] || null;
+    return data.track ?? null;
   } catch (e) {
     console.error(`Erro ao buscar no Spotify para "${trackName}"`, e);
     return null;

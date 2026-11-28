@@ -1,7 +1,4 @@
-import CryptoJS from "crypto-js";
-
 const API_KEY = import.meta.env.VITE_LASTFM_API_KEY;
-const SHARED_SECRET = import.meta.env.VITE_LASTFM_SHARED_SECRET;
 const CALLBACK_URI = import.meta.env.VITE_LASTFM_CALLBACK_URI;
 
 export const handleLastfmLogin = () => {
@@ -11,29 +8,29 @@ export const handleLastfmLogin = () => {
   window.location.href = authUrl;
 };
 
+/**
+ * Troca o token do callback por uma session key.
+ * A assinatura com o shared secret é feita na função serverless /api/lastfm-session,
+ * então o segredo nunca chega ao navegador.
+ */
 export const getSessionKey = async (token: string) => {
-  const apiSigString = `api_key${API_KEY}methodauth.getSessiontoken${token}${SHARED_SECRET}`;
-
-  const apiSig = CryptoJS.MD5(apiSigString).toString();
-
-  const url = `https://ws.audioscrobbler.com/2.0/?method=auth.getSession&api_key=${API_KEY}&token=${token}&api_sig=${apiSig}&format=json`;
-
   try {
-    const response = await fetch(url, { method: "POST" });
+    const response = await fetch("/api/lastfm-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
     const data = await response.json();
 
-    if (data.error) {
-      console.error("Last.fm getSession Error:", data.message);
-      throw new Error(data.message);
+    if (!response.ok) {
+      console.error("Last.fm getSession Error:", data.error);
+      throw new Error(data.error);
     }
 
-    const sessionKey = data.session.key;
-    const username = data.session.name;
+    window.localStorage.setItem("lastfm_session_key", data.key);
+    window.localStorage.setItem("lastfm_username", data.name);
 
-    window.localStorage.setItem("lastfm_session_key", sessionKey);
-    window.localStorage.setItem("lastfm_username", username);
-
-    return sessionKey;
+    return data.key as string;
   } catch (error) {
     console.error("Falha ao obter a chave de sessão do Last.fm", error);
     throw error;

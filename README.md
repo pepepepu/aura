@@ -71,29 +71,30 @@ cd aura
 npm install
 
 # Configure suas relíquias secretas (variáveis de ambiente)
-# Crie um arquivo .env e adicione suas chaves mágicas:
+# Copie o .env.example para .env e preencha suas chaves mágicas:
+cp .env.example .env
 ```
 
 ```env
-# Sua chave secreta da API do Last.fm
+# Públicas (vão para o navegador, prefixo VITE_)
 VITE_LASTFM_API_KEY="sua_chave_api_lastfm"
+VITE_LASTFM_CALLBACK_URI="http://localhost:3000/callback"
 
-# Sua chave compartilhada secreta do Last.fm
-VITE_LASTFM_SHARED_SECRET="seu_segredo_compartilhado_lastfm"
-
-# Sua identificação secreta no Spotify (usada para buscar detalhes das músicas)
-VITE_SPOTIFY_CLIENT_ID="seu_client_id_spotify"
-
-# O portal de retorno após a autenticação do Last.fm
-VITE_LASTFM_CALLBACK_URI="seu_uri_de_callback"
+# Secretas (ficam só nas funções serverless em /api, nunca no navegador)
+LASTFM_API_KEY="sua_chave_api_lastfm"
+LASTFM_SHARED_SECRET="seu_segredo_compartilhado_lastfm"
+SPOTIFY_CLIENT_ID="seu_client_id_spotify"
+SPOTIFY_CLIENT_SECRET="seu_client_secret_spotify"
 ```
+
+> 🔐 Os segredos do Last.fm e do Spotify são usados apenas em Vercel Serverless Functions (`api/lastfm-session.ts` e `api/spotify-search.ts`). O front-end só conversa com essas rotas, então nenhuma chave secreta vai parar no bundle do navegador.
 
 ```bash
-# Invoque o Aura localmente
-npm run dev
+# Invoque o Aura localmente (front-end + funções serverless)
+npx vercel dev
 ```
 
-Abra o navegador em `localhost` e... **deixe a energia fluir!** 🌠
+Abra o navegador em `localhost:3000` e... **deixe a energia fluir!** 🌠
 
 ## 💌 Bora trocar uma ideia?
 
