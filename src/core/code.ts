@@ -85,6 +85,10 @@ export function decodeRing(values: number[]): CodePayload | null {
   for (const polarity of [base, base.map((b) => 1 - b)]) {
     for (const ordered of [polarity, [...polarity].reverse()]) {
       for (let shift = 0; shift < SLOTS; shift++) {
+        // Checa a marca antes de montar a rotação: é o que deixa a busca barata.
+        let mark = true;
+        for (let i = 0; i < MARK.length && mark; i++) mark = ordered[(shift + i) % SLOTS] === MARK[i];
+        if (!mark) continue;
         const rotated = ordered.slice(shift).concat(ordered.slice(0, shift));
         const result = tryDecode(rotated);
         if (result) return result;

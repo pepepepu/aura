@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import basicSsl from "@vitejs/plugin-basic-ssl";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Handler = (req: unknown, res: unknown) => Promise<unknown> | unknown;
@@ -50,6 +51,8 @@ function apiDevServer(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), apiDevServer()],
-});
+// `npm run dev:https` serve com um certificado local: o celular na mesma rede
+// precisa de HTTPS para liberar a câmera do leitor.
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), apiDevServer(), ...(mode === "https" ? [basicSsl()] : [])],
+}));

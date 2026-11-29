@@ -84,3 +84,10 @@ export const IconSpark = () => (
     <circle cx="12" cy="12" r="9" strokeDasharray="1.5 2.5" />
   </Svg>
 );
+
+export const IconCamera = () => (
+  <Svg>
+    <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Svg>
+);
