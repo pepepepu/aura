@@ -6,7 +6,7 @@
 
 Busque uma música e veja o DNA dela: um desenho único, feito do som, da harmonia e da forma de cada canção.
 
-**[musical-aura.vercel.app](https://musical-aura.vercel.app)** · sem conta, sem login
+**[aaauraaa.vercel.app](https://aaauraaa.vercel.app)** · sem conta, sem login
 
 [![CI](https://github.com/pepepepu/aura/actions/workflows/ci.yml/badge.svg)](https://github.com/pepepepu/aura/actions/workflows/ci.yml)
 ![React 19](https://img.shields.io/badge/React-19-15101f?logo=react&logoColor=9fd8ff)
