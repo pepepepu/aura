@@ -217,9 +217,7 @@ img {
   line-height: 0.8;
   letter-spacing: -0.03em;
   font-size: min(34cqw, 22cqh, 260px);
-  padding-top: 0.08em;
-  overflow: hidden;
-  padding-bottom: 0.06em;
+  padding: 0.08em 0 0.06em;
 }
 
 .tagline {
@@ -240,51 +238,189 @@ img {
   overflow: hidden;
 }
 
-.result {
-  justify-content: flex-start;
-  width: 100%;
-  height: var(--row);
+.results {
+  height: 100%;
   min-height: 0;
-  padding: 0 1.1em 0 calc((var(--row) - var(--row) * 0.72) / 2);
-  gap: 0.75em;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.results ol,
+.results ul {
+  list-style: none;
+  min-height: 0;
+}
+
+.result {
+  border: 0;
+  background: none;
+  cursor: pointer;
   text-align: left;
-  flex: none;
+  min-width: 0;
 }
 
 .thumb {
-  height: calc(var(--row) * 0.72);
-  aspect-ratio: 1;
   border-radius: 50%;
   object-fit: cover;
+  aspect-ratio: 1;
   flex: none;
 }
 
-.result-text {
+.pager {
+  justify-self: start;
+  align-self: end;
+}
+
+/* Índice */
+.indice li {
+  position: relative;
+  height: var(--row);
+}
+
+.indice-row {
+  display: grid;
+  grid-template-columns: 2.1em calc(var(--row) * 0.56) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75em;
+  width: 100%;
+  height: 100%;
+}
+
+.indice-n {
+  font-style: italic;
+  font-size: clamp(14px, calc(var(--row) * 0.24), 19px);
+  font-variant-numeric: tabular-nums;
+}
+
+.indice .thumb {
+  width: 100%;
+}
+
+.indice-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: 0.12em;
-  line-height: 1.05;
+  gap: 0.1em;
+  line-height: 1.08;
 }
 
-.result-title,
-.result-artist {
+.indice-title,
+.indice-artist,
+.disc-title,
+.disc-artist {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 0.04em 0;
 }
 
-.result-title {
-  font-size: clamp(17px, calc(var(--row) * 0.34), 22px);
+.indice-title {
+  font-size: clamp(19px, calc(var(--row) * 0.38), 30px);
+  text-decoration: underline;
+  text-decoration-thickness: var(--line);
+  text-underline-offset: 0.18em;
 }
 
-.result-artist {
+.indice-artist {
   font-style: italic;
-  font-size: clamp(14px, calc(var(--row) * 0.27), 18px);
+  font-size: clamp(14px, calc(var(--row) * 0.25), 19px);
 }
 
-.pager {
-  align-self: flex-start;
+.rule {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--line);
+  background: var(--ink);
+  transform-origin: left center;
+}
+
+/* Discos */
+.discos ul {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--disc));
+  justify-content: space-between;
+  align-content: start;
+  gap: 14px;
+}
+
+.disc-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: var(--disc);
+}
+
+.disc {
+  display: grid;
+  place-items: center;
+  width: var(--disc);
+  height: var(--disc);
+  border: var(--line) solid var(--ink);
+  border-radius: 999px;
+}
+
+.disc .thumb {
+  width: 84%;
+}
+
+.disc-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.disc-title {
+  max-width: 100%;
+  font-size: clamp(15px, calc(var(--disc) * 0.12), 19px);
+}
+
+.disc-artist {
+  max-width: 100%;
+  font-style: italic;
+  font-size: clamp(13px, calc(var(--disc) * 0.1), 16px);
+}
+
+/* Poema */
+.poema-text {
+  min-height: 0;
+  overflow: hidden;
+  font-size: clamp(22px, min(6.4cqw, 3.9cqh), 40px);
+  line-height: 1.35;
+  padding: 0.05em 0;
+}
+
+.poema-item {
+  display: inline;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.poema .thumb {
+  display: inline-block;
+  width: 0.8em;
+  margin-right: 0.22em;
+  vertical-align: -0.08em;
+}
+
+.poema-title {
+  text-decoration: underline;
+  text-decoration-thickness: var(--line);
+  text-underline-offset: 0.16em;
+}
+
+.poema-artist {
+  font-style: italic;
+}
+
+.poema .pager {
+  min-height: 1.6em;
 }
 
 .chips {
@@ -383,7 +519,9 @@ img {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  padding-bottom: 0.06em;
+  /* Folga para o desfoque das letras não ser cortado. */
+  padding: 0.12em 0.1em 0.12em;
+  margin: -0.12em -0.1em 0;
 }
 
 .stage-artist {
@@ -625,4 +763,8 @@ img {
   .ch {
     will-change: auto;
   }
+}
+
+.search-results > .results {
+  flex: 1;
 }

@@ -6,7 +6,7 @@ import { sectionAt } from "../core/lyrics";
 import { coverAt, forgeDna, loadPalette } from "../services/music";
 import { preview } from "../services/preview";
 import { canRecordVideo, fileBase, posterImage, shareFile, shareLink, storyImage, storyVideo } from "../services/share";
-import { irisTo, reducedMotion } from "../ui/atmosphere";
+import { fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
 import { DnaCanvas, type DnaCanvasHandle } from "../ui/DnaCanvas";
 import { SplitText } from "../ui/SplitText";
 import { IconBack, IconImage, IconLink, IconPoster, IconSound, IconSpark, IconVideo } from "../ui/Icons";
@@ -54,13 +54,13 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
 
     loadPalette(song).then(async (palette) => {
       if (!alive) return;
-      await irisTo(atmosphere(palette), origin, 1.35);
+      await Promise.all([irisTo(atmosphere(palette), origin, 1.35), fontsReady()]);
       if (!alive) return;
       ctx.add(() => {
         gsap
           .timeline({ defaults: { ease: "expo.out" } })
           .set(".stage-head, .stage-panel, .stage-bar", { autoAlpha: 1 })
-          .from(".stage-title .ch", { yPercent: 110, opacity: 0, filter: "blur(10px)", duration: 1.3, stagger: 0.025 })
+          .from(".stage-title .ch", { opacity: 0, scale: 0.7, filter: "blur(12px)", transformOrigin: "50% 70%", duration: 1.5, ease: "power3.out", stagger: 0.035 })
           .from(".stage-artist", { opacity: 0, y: 10, duration: 1 }, "-=1")
           .from(".stage-bar > *", { opacity: 0, scale: 0.6, duration: 0.8, stagger: 0.08 }, "-=0.9")
           .from(gsap.utils.toArray(".stage-panel .reveal"), { opacity: 0, y: 14, duration: 0.9 }, "-=0.8");
@@ -130,7 +130,7 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
               if (kind !== lastKind && kindRef.current) {
                 lastKind = kind;
                 const el = kindRef.current;
-                gsap.fromTo(el, { yPercent: 60, opacity: 0, filter: "blur(6px)" }, { yPercent: 0, opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "expo.out", overwrite: true });
+                gsap.fromTo(el, { opacity: 0, filter: "blur(8px)", scale: 0.92 }, { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.9, ease: "power3.out", overwrite: true });
                 el.textContent = kind;
               }
             },
@@ -151,7 +151,7 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
         .to(".core-cover", { scale: 0, rotate: 90, opacity: 0, duration: 1.1, ease: "expo.inOut" }, 0)
         .to(gsap.utils.toArray(".ticker"), { opacity: 0, y: -12, duration: 0.6, ease: "expo.in" }, 0)
         .fromTo(".reading", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 1.1, stagger: 0.12 }, 0.4)
-        .from(".reading .value .ch", { opacity: 0, yPercent: 80, filter: "blur(6px)", duration: 0.9, stagger: 0.012 }, 0.5)
+        .from(".reading .value .ch", { opacity: 0, scale: 0.8, filter: "blur(8px)", duration: 1.1, ease: "power3.out", stagger: 0.015 }, 0.5)
         .fromTo(".action", { opacity: 0, y: 16, clipPath: "inset(0 50% 0 50% round 999px)" }, { opacity: 1, y: 0, clipPath: "inset(0 0% 0 0% round 999px)", duration: 1.1, stagger: 0.08, clearProps: "clipPath" }, 0.7);
       if (!reducedMotion()) gsap.to(".dna-canvas", { rotate: 360, duration: 420, ease: "none", repeat: -1, delay: 1 });
     }, root);
@@ -165,7 +165,7 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
     gsap
       .timeline({ defaults: { ease: "expo.in" }, onComplete: onBack })
       .to(".dna-box", { scale: 0.6, rotate: -60, opacity: 0, filter: "blur(12px)", duration: 0.9 }, 0)
-      .to(".stage-title .ch", { yPercent: -110, opacity: 0, duration: 0.6, stagger: { each: 0.015, from: "end" } }, 0)
+      .to(".stage-title .ch", { opacity: 0, scale: 0.85, filter: "blur(10px)", duration: 0.7, ease: "power2.in", stagger: { each: 0.015, from: "end" } }, 0)
       .to(".stage-artist, .stage-panel, .stage-bar", { opacity: 0, y: -12, duration: 0.6 }, 0.05);
   };
 

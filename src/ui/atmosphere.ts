@@ -90,3 +90,13 @@ function runIris(next: Atmosphere, origin: { x: number; y: number } | undefined,
       );
   });
 }
+
+/** Espera a Instrument Serif carregar, para nenhuma letra trocar de forma no meio da animação. */
+export function fontsReady(limit = 1800): Promise<void> {
+  const fonts = document.fonts;
+  if (!fonts) return Promise.resolve();
+  return Promise.race([
+    fonts.load('1em "Instrument Serif"').then(() => fonts.ready).then(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, limit)),
+  ]);
+}
