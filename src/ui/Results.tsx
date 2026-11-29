@@ -42,7 +42,7 @@ function paginate<T>(items: T[], perPage: number, page: number) {
 function discLayout(w: number, h: number, count: number) {
   const gap = 14;
   const label = 46;
-  const reserve = 34; // linha do "mais"
+  const reserve = 40; // linha do "mais"
   let best = { cols: 2, size: 60, cap: 1, score: -1 };
   for (let cols = 2; cols <= 6; cols++) {
     const size = Math.min(170, (w - gap * (cols - 1)) / cols);
@@ -77,10 +77,6 @@ export function Discos({ songs, onPick }: Props) {
         )
         .fromTo(".disc-label > *", { opacity: 0, y: 8, filter: "blur(6px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 1.1, stagger: 0.04 }, 0.5)
         .fromTo(".pager", { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.9);
-      // Giro lento e contínuo, como um disco na vitrola.
-      gsap.utils.toArray<HTMLElement>(".disc .thumb").forEach((el, i) => {
-        gsap.to(el, { rotate: i % 2 ? -360 : 360, duration: 40 + i * 3, ease: "none", repeat: -1 });
-      });
     }, ref);
     return () => ctx.revert();
     // eslint-disable-next-line react-hooks/exhaustive-deps

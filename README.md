@@ -16,7 +16,7 @@ Visualizadores de música costumam pular junto com a batida. O Aura faz outra co
 - **Linhas finas** marcam onde a música muda de parte (intro, verso, refrão, ponte).
 - **As cores** vêm do tom (a cromestesia de Scriabin), de cada trecho e da capa.
 
-A mesma música gera sempre o mesmo desenho. Ele pode virar um vídeo vertical para o story (sem o áudio; a música entra pelo adesivo do Instagram), uma imagem 9:16, um pôster 4:5 em alta resolução ou um link (`/dna/<id>`).
+A mesma música gera sempre o mesmo desenho. Ele pode virar um vídeo vertical para o story (sem o áudio; a música entra pelo adesivo do Instagram), uma imagem 9:16, um wallpaper só com o desenho ou um link (`/dna/<id>`). O anel externo guarda o código da música: a câmera do Aura (`/ler`) reconhece um story, um wallpaper ou a tela de outro celular e abre o DNA. Também há o DNA de um álbum inteiro (`/album/<id>`).
 
 ## Como funciona
 
@@ -31,7 +31,7 @@ capa ──► paleta (fundo + cores vivas) ──► cor do texto sempre com co
                          │
                          ▼
               DNA determinístico (src/core/dna.ts)
-              ► canvas na tela, story, vídeo e pôster
+              ► canvas na tela, story, vídeo e wallpaper
 ```
 
 - **Motor puro e testado.** Análise de áudio (FFT própria), tom (Krumhansl-Schmuckler), forma pela letra, paleta, contraste e o DNA ficam em `src/core`, sem React, cobertos por testes com Vitest.

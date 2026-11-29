@@ -38,7 +38,6 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
         const fast = reducedMotion();
         const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
         tl.set(".search-head, .search-form, .search-results, .search-foot", { autoAlpha: 1 })
-          .fromTo(".wordmark", { letterSpacing: "0.12em" }, { letterSpacing: "-0.03em", duration: fast ? 0.01 : 2.6, ease: "power3.out" })
           .from(
             ".wordmark .ch",
             {
@@ -49,6 +48,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
               duration: fast ? 0.01 : 2.2,
               ease: "power3.out",
               stagger: { each: 0.14, from: "start" },
+              clearProps: "filter,transform",
             },
             0,
           )
@@ -94,16 +94,32 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
     if (busy.current) return;
     busy.current = true;
     loadPalette(song); // começa a ler as cores durante a saída
-    const thumb = button.querySelector(".thumb")!.getBoundingClientRect();
-    const origin = { x: thumb.left + thumb.width / 2, y: thumb.top + thumb.height / 2, size: thumb.width };
+
+    // A capa sai da lista numa cópia solta na tela e já começa a viagem até o centro;
+    // a tela do DNA pega essa mesma cópia e termina o caminho, sem corte.
+    const img = button.querySelector<HTMLImageElement>(".thumb")!;
+    const rect = img.getBoundingClientRect();
+    const flying = img.cloneNode() as HTMLImageElement;
+    flying.className = "flying-cover";
+    Object.assign(flying.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    document.body.appendChild(flying);
+    img.style.visibility = "hidden";
+    setTimeout(() => flying.remove(), 8000); // garantia, caso a próxima tela não a recolha
+
+    const dx = window.innerWidth / 2 - (rect.left + rect.width / 2);
+    const dy = window.innerHeight / 2 - (rect.top + rect.height / 2);
     const others = gsap.utils.toArray<HTMLElement>(".result", root.current).filter((el) => el !== button);
     gsap
-      .timeline({ defaults: { ease: "expo.in" }, onComplete: () => onPick(song, origin) })
-      .to(button.querySelectorAll(":scope > *:not(.thumb):not(.disc), .disc-label"), { opacity: 0, filter: "blur(8px)", duration: 0.5, ease: "power2.in" }, 0)
-      .to(button.parentElement?.querySelectorAll(".rule") ?? [], { scaleX: 0, duration: 0.6 }, 0)
+      .timeline({
+        onComplete: () => {
+          const now = flying.getBoundingClientRect();
+          onPick(song, { x: now.left + now.width / 2, y: now.top + now.height / 2, size: now.width });
+        },
+      })
+      .to(flying, { x: dx * 0.4, y: dy * 0.4, duration: 0.75, ease: "power2.in" }, 0)
+      .to(button.querySelectorAll(".disc, .disc-label"), { opacity: 0, filter: "blur(8px)", duration: 0.5, ease: "power2.in" }, 0)
       .to(others, { opacity: 0, scale: 0.96, filter: "blur(12px)", duration: 0.6, ease: "power2.in", stagger: 0.04 }, 0)
-      .to(".rule, .sep", { opacity: 0, duration: 0.5 }, 0)
-      .to(".wordmark .ch", { yPercent: -8, scale: 1.04, opacity: 0, filter: "blur(14px)", duration: 0.7, ease: "power2.in", stagger: { each: 0.05, from: "end" } }, 0.05)
+      .to(".wordmark .ch", { opacity: 0, filter: "blur(14px)", duration: 0.7, ease: "power2.in", stagger: { each: 0.05, from: "end" } }, 0.05)
       .to(".tagline, .search-form, .search-foot, .pager", { opacity: 0, filter: "blur(8px)", duration: 0.6, ease: "power2.in" }, 0.1);
   };
 
@@ -117,7 +133,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
       <AmbientField />
       <header className="search-head">
         <SplitText as="h1" className="wordmark" text="aura" />
-        <SplitText as="p" className="tagline" text="o DNA de uma música" />
+        <SplitText as="p" className="tagline" text="a música, por dentro" />
       </header>
 
       <form className="search-form field" role="search" onSubmit={submit}>
@@ -151,7 +167,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
 
       <footer className="search-foot">
         <Link className="link" to="/ler">
-          ler pôster
+          ler um DNA
         </Link>
         <Link className="link" to="/privacidade">
           privacidade

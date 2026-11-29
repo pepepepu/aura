@@ -40,11 +40,12 @@ export const IconImage = () => (
   </Svg>
 );
 
-export const IconPoster = () => (
+export const IconWallpaper = () => (
   <Svg>
-    <rect x="4" y="3" width="16" height="18" rx="1" />
-    <circle cx="12" cy="10" r="4" />
-    <path d="M8 17.5h8" />
+    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+    <circle cx="12" cy="13" r="3.6" />
+    <circle cx="12" cy="13" r="1.4" />
+    <path d="M10.5 5.5h3" />
   </Svg>
 );
 

@@ -153,7 +153,18 @@ img {
 
 .ch {
   display: inline-block;
-  will-change: transform;
+  /* Folga em volta de cada letra: o desenho da Instrument Serif passa da
+     caixa da linha, e sem isso o desfoque e a escala cortariam a letra. */
+  padding: 0.18em 0.04em;
+  margin: -0.18em -0.04em;
+}
+
+.flying-cover {
+  position: fixed;
+  z-index: 60;
+  border-radius: 50%;
+  object-fit: cover;
+  pointer-events: none;
 }
 
 /* ---------- Telas ---------- */
@@ -241,9 +252,9 @@ img {
 .results {
   height: 100%;
   min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 .results ol,
@@ -268,8 +279,7 @@ img {
 }
 
 .pager {
-  justify-self: start;
-  align-self: end;
+  align-self: flex-start;
 }
 
 /* Discos */
@@ -659,11 +669,6 @@ img {
   font-size: clamp(16px, 2vmin + 6px, 20px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ch {
-    will-change: auto;
-  }
-}
 
 .search-results > .results {
   flex: 1;

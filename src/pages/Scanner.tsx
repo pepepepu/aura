@@ -106,7 +106,7 @@ export default function Scanner() {
           ? "Sem acesso à câmera."
           : status === "found"
             ? "Encontrei."
-            : "Encaixe o anel de fora do pôster no círculo."}
+            : "Encaixe o anel de fora do DNA no círculo."}
       </p>
     </main>
   );

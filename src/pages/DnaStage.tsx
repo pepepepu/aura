@@ -5,17 +5,17 @@ import { CORE_RADIUS, OUTER_RADIUS, atmosphere, formatDuration, type Dna } from 
 import { sectionAt } from "../core/lyrics";
 import { coverAt, forgeAlbumDna, forgeDna, loadPalette } from "../services/music";
 import { preview } from "../services/preview";
-import { canRecordVideo, fileBase, posterImage, shareFile, shareLink, storyImage, storyVideo } from "../services/share";
+import { canRecordVideo, fileBase, shareFile, shareLink, storyImage, storyVideo, wallpaperImage } from "../services/share";
 import { fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
 import { DnaCanvas, type DnaCanvasHandle } from "../ui/DnaCanvas";
 import { SplitText } from "../ui/SplitText";
-import { IconBack, IconImage, IconLink, IconPoster, IconSound, IconSpark, IconVideo } from "../ui/Icons";
+import { IconBack, IconImage, IconLink, IconWallpaper, IconSound, IconSpark, IconVideo } from "../ui/Icons";
 import type { Origin } from "./Search";
 
 type Phase = "arrive" | "ready" | "listening" | "forming" | "done";
-type Action = "story" | "image" | "poster" | "link";
+type Action = "story" | "image" | "wallpaper" | "link";
 
-const LABELS: Record<Action, string> = { story: "Story", image: "Imagem", poster: "Pôster", link: "Link" };
+const LABELS: Record<Action, string> = { story: "Story", image: "Imagem", wallpaper: "Wallpaper", link: "Link" };
 
 /** Nome do ponto da música num instante: a faixa (no álbum) ou o trecho. */
 function labelAt(dna: Dna, time: number): string {
@@ -50,24 +50,40 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
   // Chegada: a capa voa do resultado até o centro e a cor da música toma a tela.
   useLayoutEffect(() => {
     let alive = true;
+    let frame = 0;
     const ctx = gsap.context(() => {
       gsap.set(".stage-head, .stage-panel, .stage-bar", { autoAlpha: 0 });
       const cover = root.current!.querySelector<HTMLElement>(".core-cover")!;
-      const box = cover.getBoundingClientRect();
+      const flying = document.querySelector<HTMLElement>(".flying-cover");
       const fast = reducedMotion();
-      if (origin && box.width) {
-        gsap.fromTo(
-          cover,
-          {
-            x: origin.x - (box.left + box.width / 2),
-            y: origin.y - (box.top + box.height / 2),
-            scale: origin.size / box.width,
-          },
-          { x: 0, y: 0, scale: 1, duration: fast ? 0.01 : 1.5, ease: "expo.inOut" },
-        );
-      } else {
-        gsap.from(cover, { scale: 0, rotate: -120, opacity: 0, duration: 1.6, ease: "expo.out" });
-      }
+      gsap.set(cover, { autoAlpha: 0 });
+      // Espera dois quadros: o canvas precisa medir o espaço antes de sabermos
+      // o tamanho final da capa no centro.
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          const box = cover.getBoundingClientRect();
+          if (flying && box.width) {
+            // A cópia voa por cima de tudo (inclusive da íris de cor) até o lugar
+            // exato da capa no centro; só então a capa de verdade aparece.
+            const from = flying.getBoundingClientRect();
+            gsap.set(flying, { x: 0, y: 0, left: from.left, top: from.top, width: from.width, height: from.height });
+            gsap.to(flying, {
+              left: box.left,
+              top: box.top,
+              width: box.width,
+              height: box.height,
+              duration: fast ? 0.01 : 1.3,
+              ease: "power3.out",
+              onComplete: () => {
+                gsap.set(cover, { autoAlpha: 1 });
+                flying.remove();
+              },
+            });
+          } else {
+            gsap.fromTo(cover, { autoAlpha: 0, scale: 0.4, filter: "blur(10px)" }, { autoAlpha: 1, scale: 1, filter: "blur(0px)", duration: 1.6, ease: "power3.out" });
+          }
+        });
+      });
     }, root);
 
     loadPalette(song).then(async (palette) => {
@@ -88,6 +104,7 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
 
     return () => {
       alive = false;
+      cancelAnimationFrame(frame);
       ctx.revert();
     };
   }, [song, origin]);
@@ -212,10 +229,10 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
         set("…");
         const blob = await storyImage(dna);
         set((await shareFile(blob, `${fileBase(dna)}-story.png`, dna.song.title)) === "shared" ? "pronto" : "baixada");
-      } else if (action === "poster") {
+      } else if (action === "wallpaper") {
         set("…");
-        const blob = await posterImage(dna);
-        set((await shareFile(blob, `${fileBase(dna)}-poster.png`, dna.song.title)) === "shared" ? "pronto" : "baixado");
+        const blob = await wallpaperImage(dna);
+        set((await shareFile(blob, `${fileBase(dna)}-wallpaper.png`, dna.song.title)) === "shared" ? "pronto" : "baixado");
       } else {
         set((await shareLink(dna)) === "copied" ? "copiado" : "pronto");
       }
@@ -249,7 +266,7 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
   }, [info, mark]);
 
   const toggleSound = () => setMuted(preview.toggleMute());
-  const icons: Record<Action, ReactNode> = { story: <IconVideo />, image: <IconImage />, poster: <IconPoster />, link: <IconLink /> };
+  const icons: Record<Action, ReactNode> = { story: <IconVideo />, image: <IconImage />, wallpaper: <IconWallpaper />, link: <IconLink /> };
   const readings = dna?.readings ?? [
     { label: "Tom", value: "" },
     { label: "Luz", value: "" },

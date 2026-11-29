@@ -13,7 +13,7 @@ const TEXT: { title: string; body: string[] }[] = [
       "Para buscar músicas, o Aura consulta o catálogo público do iTunes. Para entender a forma da música, consulta a base aberta de letras LRCLIB. As capas passam pelo servidor do Aura só para as cores poderem ser lidas.",
       "Esses serviços recebem apenas o nome da música buscada. Nenhum dado pessoal é enviado.",
       "Imagens e vídeos gerados ficam no seu aparelho. Só são compartilhados se você escolher compartilhar.",
-      "O leitor de pôster usa a câmera só dentro do aparelho, para reconhecer o anel do código. Nenhuma imagem é enviada ou guardada.",
+      "O leitor de DNA usa a câmera só dentro do aparelho, para reconhecer o anel do código. Nenhuma imagem é enviada ou guardada.",
       "O Aura não usa cookies de rastreamento nem anúncios.",
     ],
   },
