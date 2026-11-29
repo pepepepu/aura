@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { gsap } from "gsap";
-import type { Song } from "../core/song";
-import { atmosphere, formatDuration, type Dna } from "../core/dna";
+import type { Album, Song } from "../core/song";
+import { CORE_RADIUS, OUTER_RADIUS, atmosphere, formatDuration, type Dna } from "../core/dna";
 import { sectionAt } from "../core/lyrics";
-import { coverAt, forgeDna, loadPalette } from "../services/music";
+import { coverAt, forgeAlbumDna, forgeDna, loadPalette } from "../services/music";
 import { preview } from "../services/preview";
 import { canRecordVideo, fileBase, posterImage, shareFile, shareLink, storyImage, storyVideo } from "../services/share";
 import { fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
@@ -17,11 +17,29 @@ type Action = "story" | "image" | "poster" | "link";
 
 const LABELS: Record<Action, string> = { story: "Story", image: "Imagem", poster: "Pôster", link: "Link" };
 
-export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: Origin; auto: boolean; onBack: () => void }) {
+/** Nome do ponto da música num instante: a faixa (no álbum) ou o trecho. */
+function labelAt(dna: Dna, time: number): string {
+  const mark = dna.marks?.find((m) => time >= m.start && time < m.end) ?? dna.marks?.[dna.marks.length - 1];
+  return mark ? mark.label : sectionAt(dna.sections, time).kind;
+}
+
+interface StageProps {
+  song: Song;
+  album?: { album: Album; tracks: Song[] };
+  origin?: Origin;
+  auto: boolean;
+  onBack: () => void;
+  onAlbum?: (albumId: string) => void;
+}
+
+export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StageProps) {
   const root = useRef<HTMLElement>(null);
   const canvas = useRef<DnaCanvasHandle>(null);
   const kindRef = useRef<HTMLSpanElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
+  const infoRef = useRef<HTMLParagraphElement>(null);
+  const [mark, setMark] = useState<number | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("arrive");
   const [dna, setDna] = useState<Dna | null>(null);
   const [muted, setMuted] = useState(false);
@@ -82,11 +100,16 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
     preview.play(song.previewUrl);
     setPhase("listening");
     const minimum = new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : 1400));
-    const [result] = await Promise.all([forgeDna(song), minimum]);
+    const job = album
+      ? forgeAlbumDna(album.album, album.tracks, (done, total) => {
+          if (kindRef.current) kindRef.current.textContent = `ouvindo ${done}/${total}`;
+        })
+      : forgeDna(song);
+    const [result] = await Promise.all([job, minimum]);
     if (leaving.current) return;
     setDna(result);
     setPhase("forming");
-  }, [song]);
+  }, [song, album]);
 
   useEffect(() => {
     if (phase === "ready" && auto) start();
@@ -125,7 +148,7 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
             onUpdate: () => {
               canvas.current?.setProgress(state.p);
               const t = state.p * dna.duration;
-              const kind = sectionAt(dna.sections, t).kind;
+              const kind = labelAt(dna, t);
               if (timeRef.current) timeRef.current.textContent = formatDuration(t);
               if (kind !== lastKind && kindRef.current) {
                 lastKind = kind;
@@ -145,7 +168,9 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
   useLayoutEffect(() => {
     if (phase !== "done" || !dna) return;
     canvas.current?.setProgress(1);
+    const code = { p: 0 };
     const ctx = gsap.context(() => {
+      gsap.to(code, { p: 1, duration: reducedMotion() ? 0.01 : 1.8, ease: "power2.inOut", delay: 0.3, onUpdate: () => canvas.current?.setCode(code.p) });
       gsap
         .timeline({ defaults: { ease: "expo.out" } })
         .to(".core-cover", { scale: 0, rotate: 90, opacity: 0, duration: 1.1, ease: "expo.inOut" }, 0)
@@ -158,12 +183,12 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
     return () => ctx.revert();
   }, [phase, dna]);
 
-  const back = () => {
+  const leave = (then: () => void) => {
     if (leaving.current) return;
     leaving.current = true;
     preview.stop(0.9);
     gsap
-      .timeline({ defaults: { ease: "expo.in" }, onComplete: onBack })
+      .timeline({ defaults: { ease: "expo.in" }, onComplete: then })
       .to(".dna-box", { scale: 0.6, rotate: -60, opacity: 0, filter: "blur(12px)", duration: 0.9 }, 0)
       .to(".stage-title .ch", { opacity: 0, scale: 0.85, filter: "blur(10px)", duration: 0.7, ease: "power2.in", stagger: { each: 0.015, from: "end" } }, 0)
       .to(".stage-artist, .stage-panel, .stage-bar", { opacity: 0, y: -12, duration: 0.6 }, 0.05);
@@ -201,6 +226,28 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
     reset();
   };
 
+  // Tocar num anel: mostra o trecho (ou a faixa) e o tempo daquele ponto.
+  const tap = (r: number) => {
+    if (phase !== "done" || !dna) return;
+    const spacing = (1 - CORE_RADIUS) / dna.rings.length;
+    const index = Math.floor((r - CORE_RADIUS) / spacing);
+    if (index < 0 || index >= dna.rings.length) {
+      setMark(null);
+      setInfo(null);
+      return;
+    }
+    const ring = dna.rings[index];
+    setMark(index);
+    setInfo(`${labelAt(dna, ring.time)} · ${formatDuration(ring.time)}`);
+  };
+
+  useLayoutEffect(() => {
+    if (!info) return;
+    gsap.fromTo(infoRef.current, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.7, ease: "power3.out", overwrite: true });
+    const circle = root.current?.querySelector(".ring-mark circle");
+    if (circle) gsap.fromTo(circle, { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.7, ease: "expo.out", transformOrigin: "50% 50%", overwrite: true });
+  }, [info, mark]);
+
   const toggleSound = () => setMuted(preview.toggleMute());
   const icons: Record<Action, ReactNode> = { story: <IconVideo />, image: <IconImage />, poster: <IconPoster />, link: <IconLink /> };
   const readings = dna?.readings ?? [
@@ -213,7 +260,7 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
   return (
     <main ref={root} className={`screen stage phase-${phase}`}>
       <nav className="stage-bar">
-        <button type="button" className="pill icon-only" onClick={back} aria-label="Nova busca">
+        <button type="button" className="pill icon-only" onClick={() => leave(onBack)} aria-label="Nova busca">
           <IconBack />
         </button>
         {(phase === "listening" || phase === "forming" || phase === "done") && song.previewUrl && (
@@ -226,9 +273,22 @@ export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: 
       <header className="stage-head">
         <SplitText as="h1" className="stage-title" text={song.title} />
         <p className="stage-artist">{song.artist}</p>
+        <div className="stage-meta">
+          <p ref={infoRef} className="ring-info" aria-live="polite">
+            {info ?? (phase === "done" ? "toque num anel" : "\u00a0")}
+          </p>
+          {phase === "done" && !album && song.albumId && onAlbum && (
+            <button type="button" className="link album-link" onClick={() => leave(() => onAlbum(song.albumId!))}>
+              DNA do álbum
+            </button>
+          )}
+        </div>
       </header>
 
-      <DnaCanvas ref={canvas} dna={dna} className="stage-art">
+      <DnaCanvas ref={canvas} dna={dna} className="stage-art" onTap={tap}>
+        <svg className="ring-mark" viewBox="0 0 100 100" aria-hidden="true">
+          {dna && mark !== null && <circle cx="50" cy="50" r={dna.rings[mark].radius * 50 * (0.985 / OUTER_RADIUS)} />}
+        </svg>
         <img className="core-cover" src={coverAt(song.cover, 300)} alt="" draggable={false} />
         <svg className="listen-ring" viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="47" pathLength={100} strokeDasharray="22 6 3 6 40 6 3 14" />

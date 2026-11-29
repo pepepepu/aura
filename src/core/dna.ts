@@ -13,6 +13,7 @@ import { FIFTHS, SCRIABIN, keyName } from "./harmony";
 import type { SoundProfile } from "./analysis";
 import { sectionAt, type Section, type SectionKind } from "./lyrics";
 import { hashString } from "./hash";
+import type { CodeKind } from "./code";
 
 export interface DnaSong {
   id: string;
@@ -22,6 +23,7 @@ export interface DnaSong {
 
 export interface DnaInput {
   song: DnaSong;
+  kind?: CodeKind;
   duration: number; // segundos
   sound: SoundProfile | null;
   sections: Section[];
@@ -49,6 +51,10 @@ export interface Reading {
 
 export interface Dna {
   song: DnaSong;
+  /** Música ou álbum: vai para o código do anel externo e para o link. */
+  kind: CodeKind;
+  /** Nome de cada trecho no tempo (no álbum, as faixas). */
+  marks?: { start: number; end: number; label: string }[];
   duration: number;
   rings: Ring[];
   sections: Section[];
@@ -60,6 +66,11 @@ export interface Dna {
 }
 
 export const CORE_RADIUS = 0.13;
+/** Anel do código, fora do desenho (em unidades do raio do DNA). */
+export const CODE_RADIUS = 1.075;
+export const CODE_WIDTH = 0.026;
+/** Raio total ocupado, contando o anel do código. */
+export const OUTER_RADIUS = CODE_RADIUS + CODE_WIDTH;
 
 /**
  * Fundo e cor do texto de uma música, só a partir da capa.
@@ -93,7 +104,55 @@ export function seeded(seed: number): () => number {
   };
 }
 
-const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
+export interface WindowFeatures {
+  rms: number;
+  brightness: number;
+  texture: number;
+  flux: number;
+  chroma: number[];
+}
+
+/** Média dos quadros da prévia que representam um anel (posição 0..1 dentro da faixa). */
+export function windowOf(frames: SoundProfile["frames"], position: number, count: number, random: () => number): WindowFeatures {
+  const out: WindowFeatures = { rms: 0.5, brightness: 0.5, texture: 0.15, flux: 0.3, chroma: new Array(12).fill(1 / 12) };
+  if (!frames.length) {
+    out.chroma = out.chroma.map(() => 0.4 + random() * 0.6);
+    return out;
+  }
+  const center = position * (frames.length - 1);
+  const half = Math.max(2, frames.length / count);
+  const from = Math.max(0, Math.floor(center - half));
+  const to = Math.min(frames.length - 1, Math.ceil(center + half));
+  const n = to - from + 1;
+  out.chroma.fill(0);
+  out.rms = out.brightness = out.texture = out.flux = 0;
+  for (let f = from; f <= to; f++) {
+    const fr = frames[f];
+    out.rms += fr.rms / n;
+    out.brightness += fr.brightness / n;
+    out.texture += fr.texture / n;
+    out.flux += fr.flux / n;
+    for (let k = 0; k < 12; k++) out.chroma[k] += fr.chroma[k] / n;
+  }
+  return out;
+}
+
+/** Cor de um anel: base da paleta, puxada para o tom e para a nota mais forte. */
+export function ringColor(base: string, keyColor: string, chroma: number[], brightness: number, background: string, minContrast: number): string {
+  const dominantPc = chroma.indexOf(Math.max(...chroma));
+  let color = mixHex(mixHex(base, keyColor, 0.3), SCRIABIN[dominantPc], 0.15);
+  const hsl = hexToHsl(color);
+  color = hslToHex({ ...hsl, s: Math.min(1, hsl.s * 1.2 + 0.05), l: Math.max(0.1, Math.min(0.9, hsl.l + (brightness - 0.5) * 0.2)) });
+  return contrastRatio(color, background) < minContrast ? pushToContrast(color, background, minContrast) : color;
+}
+
+export function profileOf(chroma: number[]): number[] {
+  const ordered = FIFTHS.map((pc) => chroma[pc]);
+  const max = Math.max(...ordered) || 1;
+  return ordered.map((v) => round(Math.pow(v / max, 1.5)));
+}
+
+export const round = (v: number, digits = 3) => Math.round(v * 10 ** digits) / 10 ** digits;
 
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
@@ -163,46 +222,15 @@ export function buildDna(input: DnaInput): Dna {
     const section = sectionAt(sections, time);
     const position = time / duration;
 
-    // Janela de quadros da prévia que representa este anel.
-    let rms = 0.5;
-    let brightness = 0.5;
-    let texture = 0.15;
-    let flux = 0.3;
-    const chroma = new Array(12).fill(1 / 12);
-    if (frames.length) {
-      const center = position * (frames.length - 1);
-      const half = Math.max(2, frames.length / count);
-      const from = Math.max(0, Math.floor(center - half));
-      const to = Math.min(frames.length - 1, Math.ceil(center + half));
-      chroma.fill(0);
-      rms = brightness = texture = flux = 0;
-      const n = to - from + 1;
-      for (let f = from; f <= to; f++) {
-        const fr = frames[f];
-        rms += fr.rms / n;
-        brightness += fr.brightness / n;
-        texture += fr.texture / n;
-        flux += fr.flux / n;
-        for (let k = 0; k < 12; k++) chroma[k] += fr.chroma[k] / n;
-      }
-    } else {
-      for (let k = 0; k < 12; k++) chroma[k] = 0.4 + random() * 0.6;
-    }
+    const { rms, brightness, texture, flux, chroma } = windowOf(frames, position, count, random);
 
     // Intensidade: o som da prévia, moldado pela forma da música inteira.
     const fadeIn = Math.min(1, position / 0.04 + 0.35);
     const fadeOut = Math.min(1, (1 - position) / 0.05 + 0.3);
     const energy = Math.min(1.25, (0.35 + rms * 0.75) * SECTION_ENERGY[section.kind] * fadeIn * fadeOut);
 
-    const ordered = FIFTHS.map((pc) => chroma[pc]);
-    const max = Math.max(...ordered) || 1;
-    const profile = ordered.map((v) => round(Math.pow(v / max, 1.5)));
-
-    const dominantPc = chroma.indexOf(Math.max(...chroma));
-    let color = mixHex(mixHex(sectionColor(section.kind, palette.colors), keyColor, 0.3), SCRIABIN[dominantPc], 0.15);
-    const hsl = hexToHsl(color);
-    color = hslToHex({ ...hsl, s: Math.min(1, hsl.s * 1.2 + 0.05), l: Math.max(0.1, Math.min(0.9, hsl.l + (brightness - 0.5) * 0.2)) });
-    if (contrastRatio(color, background) < minRingContrast) color = pushToContrast(color, background, minRingContrast);
+    const profile = profileOf(chroma);
+    const color = ringColor(sectionColor(section.kind, palette.colors), keyColor, chroma, brightness, background, minRingContrast);
 
     const prev = rings[rings.length - 1];
     rings.push({
@@ -228,6 +256,7 @@ export function buildDna(input: DnaInput): Dna {
 
   return {
     song,
+    kind: input.kind ?? "song",
     duration,
     rings,
     sections,

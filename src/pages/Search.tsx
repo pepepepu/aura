@@ -150,6 +150,9 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
       </div>
 
       <footer className="search-foot">
+        <Link className="link" to="/ler">
+          ler pôster
+        </Link>
         <Link className="link" to="/privacidade">
           privacidade
         </Link>

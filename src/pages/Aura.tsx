@@ -1,18 +1,74 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import type { Song } from "../core/song";
-import { getSong } from "../services/music";
+import type { Album, Song } from "../core/song";
+import { getAlbum, getSong } from "../services/music";
 import { DnaStage } from "./DnaStage";
 import { Search, type Origin } from "./Search";
 
 interface NavState {
   song?: Song;
   origin?: Origin;
+  /** Veio de um toque (pode tocar som e começar sozinho). */
+  auto?: boolean;
+}
+
+/** O álbum aparece no palco como se fosse uma "música" com a capa do disco. */
+function albumAsSong(album: Album, tracks: Song[]): Song {
+  return {
+    id: `album-${album.id}`,
+    title: album.title,
+    artist: album.artist,
+    album: album.title,
+    cover: album.cover,
+    genre: "",
+    previewUrl: tracks.find((t) => t.previewUrl)?.previewUrl ?? null,
+    durationMs: tracks.reduce((sum, t) => sum + t.durationMs, 0),
+  };
+}
+
+function AlbumRoute({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const auto = Boolean((location.state as NavState | null)?.auto);
+  const [data, setData] = useState<{ album: Album; songs: Song[] } | null | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    getAlbum(id)
+      .then((d) => alive && setData(d))
+      .catch(() => alive && setData(null));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  if (data === undefined) return <main className="screen center-note" aria-busy="true" />;
+  if (data === null) return <NotFound />;
+  return (
+    <DnaStage
+      key={`album-${id}`}
+      song={albumAsSong(data.album, data.songs)}
+      album={{ album: data.album, tracks: data.songs }}
+      auto={auto}
+      onBack={() => navigate("/")}
+    />
+  );
+}
+
+function NotFound() {
+  return (
+    <main className="screen center-note">
+      <p>Não encontrei essa música.</p>
+      <Link className="link" to="/">
+        buscar outra
+      </Link>
+    </main>
+  );
 }
 
 /** Busca em "/" e DNA em "/dna/:id". O link do DNA abre direto e pede um toque para revelar. */
 export default function Aura() {
-  const { id } = useParams();
+  const { id, albumId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state ?? {}) as NavState;
@@ -30,21 +86,23 @@ export default function Aura() {
     };
   }, [id, fromState]);
 
+  if (albumId) return <AlbumRoute id={albumId} />;
+
   if (!id) {
     return <Search onPick={(song, origin) => navigate(`/dna/${song.id}`, { state: { song, origin } satisfies NavState })} />;
   }
 
   const song = fromState ?? (loaded?.id === id ? loaded.song : undefined);
   if (song === undefined) return <main className="screen center-note" aria-busy="true" />;
-  if (song === null) {
-    return (
-      <main className="screen center-note">
-        <p>Não encontrei essa música.</p>
-        <Link className="link" to="/">
-          buscar outra
-        </Link>
-      </main>
-    );
-  }
-  return <DnaStage key={song.id} song={song} origin={fromState ? state.origin : undefined} auto={Boolean(fromState)} onBack={() => navigate("/")} />;
+  if (song === null) return <NotFound />;
+  return (
+    <DnaStage
+      key={song.id}
+      song={song}
+      origin={fromState ? state.origin : undefined}
+      auto={Boolean(fromState)}
+      onBack={() => navigate("/")}
+      onAlbum={(albumId) => navigate(`/album/${albumId}`, { state: { auto: true } satisfies NavState })}
+    />
+  );
 }

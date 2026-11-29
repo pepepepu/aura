@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapItunesTrack, parseIds } from "../api/songs";
+import { mapItunesAlbum, mapItunesTrack, parseIds } from "../api/songs";
 import { isAllowedCoverUrl } from "../api/cover";
 import { pickRecord, toPayload } from "../api/lyrics";
 
@@ -16,6 +16,8 @@ describe("api/songs", () => {
       primaryGenreName: "MPB",
       previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
       trackTimeMillis: 250440,
+      collectionId: 1440857705,
+      trackNumber: 3,
     });
     expect(song).toEqual({
       id: "1440857781",
@@ -26,6 +28,9 @@ describe("api/songs", () => {
       genre: "MPB",
       previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
       durationMs: 250440,
+      albumId: "1440857705",
+      track: 3,
+      disc: 1,
     });
   });
 
@@ -69,5 +74,14 @@ describe("api/lyrics", () => {
   it("monta a resposta enxuta", () => {
     expect(toPayload(null)).toEqual({ found: false, instrumental: false, duration: null, synced: null });
     expect(toPayload({ duration: 250, syncedLyrics: synced })).toEqual({ found: true, instrumental: false, duration: 250, synced });
+  });
+});
+
+describe("api/songs álbum", () => {
+  it("lê o registro do álbum", () => {
+    expect(
+      mapItunesAlbum({ wrapperType: "collection", collectionId: 9, artistName: "A", collectionName: "B", artworkUrl100: "https://x/100x100bb.jpg" }),
+    ).toEqual({ id: "9", title: "B", artist: "A", cover: "https://x/600x600bb.jpg" });
+    expect(mapItunesAlbum({ wrapperType: "track", kind: "song", trackId: 1 })).toBeNull();
   });
 });

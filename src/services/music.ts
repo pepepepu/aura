@@ -1,4 +1,5 @@
-import type { Song } from "../core/song";
+import type { Album, Song } from "../core/song";
+import { buildAlbumDna } from "../core/album";
 import { analyzeSamples, toMono, type SoundProfile } from "../core/analysis";
 import { paletteFromPixels, type Palette } from "../core/palette";
 import { parseLrc, sectionsFromLyrics, fallbackSections } from "../core/lyrics";
@@ -16,6 +17,13 @@ export async function getSong(id: string): Promise<Song | null> {
   return ((await response.json()) as { songs: Song[] }).songs[0] ?? null;
 }
 
+export async function getAlbum(id: string): Promise<{ album: Album; songs: Song[] } | null> {
+  const response = await fetch(`/api/songs?album=${encodeURIComponent(id)}`);
+  if (!response.ok) throw new Error("Falha ao carregar o álbum");
+  const data = (await response.json()) as { album: Album | null; songs: Song[] };
+  return data.album && data.songs.length ? { album: data.album, songs: data.songs } : null;
+}
+
 export function coverAt(cover: string, size: number): string {
   return cover.replace(/\/\d+x\d+bb\./, `/${size}x${size}bb.`);
 }
@@ -23,7 +31,7 @@ export function coverAt(cover: string, size: number): string {
 const paletteCache = new Map<string, Promise<Palette>>();
 
 /** Lê as cores da capa (pelo nosso domínio, para o canvas poder ler os pixels). */
-export function loadPalette(song: Song): Promise<Palette> {
+export function loadPalette(song: { id: string; cover: string }): Promise<Palette> {
   const cached = paletteCache.get(song.id);
   if (cached) return cached;
   const job = new Promise<Palette>((resolve) => {
@@ -101,6 +109,39 @@ export async function forgeDna(song: Song, onProgress: (p: number) => void = () 
     sound,
     sections,
     hasLyrics: lines.length > 0,
+    palette,
+  });
+}
+
+/** Roda tarefas com no máximo `limit` ao mesmo tempo, mantendo a ordem. */
+async function pool<T, R>(items: T[], limit: number, run: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await run(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/** DNA do álbum: analisa a prévia de cada faixa (três por vez). */
+export async function forgeAlbumDna(album: Album, songs: Song[], onTrack: (done: number, total: number) => void = () => {}): Promise<Dna> {
+  const tracks = songs.slice(0, 40);
+  let done = 0;
+  const [palette, sounds] = await Promise.all([
+    loadPalette({ id: `album-${album.id}`, cover: album.cover }),
+    pool(tracks, 3, async (song) => {
+      const sound = song.previewUrl ? await analyzePreview(song.previewUrl, () => {}) : null;
+      onTrack(++done, tracks.length);
+      return sound;
+    }),
+  ]);
+  return buildAlbumDna({
+    album: { id: album.id, title: album.title, artist: album.artist },
+    tracks: tracks.map((song, i) => ({ title: song.title, duration: song.durationMs / 1000 || 200, sound: sounds[i] })),
     palette,
   });
 }

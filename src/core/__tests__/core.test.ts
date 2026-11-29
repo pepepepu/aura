@@ -158,3 +158,72 @@ describe("paleta", () => {
     expect(palette.colors.length).toBeGreaterThanOrEqual(4);
   });
 });
+
+import { decodeRing, encodeRing, SLOTS } from "../code";
+
+describe("código no anel", () => {
+  it("codifica e lê de volta, em qualquer rotação, direção e polaridade", () => {
+    for (const [kind, id] of [["song", "1440857781"], ["album", "1440857705"], ["song", "7"]] as const) {
+      const ring = encodeRing(kind, id).map((on) => (on ? 0.9 : 0.1));
+      expect(ring).toHaveLength(SLOTS);
+      const rotated = ring.slice(37).concat(ring.slice(0, 37));
+      expect(decodeRing(rotated)).toEqual({ kind, id });
+      expect(decodeRing([...rotated].reverse())).toEqual({ kind, id });
+      expect(decodeRing(rotated.map((v) => 1 - v))).toEqual({ kind, id });
+    }
+  });
+  it("recusa leitura com erro", () => {
+    const ring: number[] = encodeRing("song", "1440857781").map((on) => (on ? 1 : 0));
+    ring[20] = 1 - ring[20];
+    ring[21] = 1 - ring[21];
+    expect(decodeRing(ring)).toBeNull();
+  });
+});
+
+import { scanRing } from "../scan";
+
+describe("leitura pela câmera", () => {
+  it("acha o código mesmo fora do centro e com o raio diferente do guia", () => {
+    const w = 320;
+    const h = 320;
+    const slots = encodeRing("song", "1440857781");
+    const cx = 166;
+    const cy = 156;
+    const R = 118;
+    const rot = 1.234;
+    const data = new Float32Array(w * h).fill(40);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dist = Math.hypot(x - cx, y - cy);
+        if (Math.abs(dist - R) > 3) continue;
+        let a = Math.atan2(y - cy, x - cx) - rot;
+        a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (slots[Math.floor((a / (Math.PI * 2)) * SLOTS)]) data[y * w + x] = 230;
+      }
+    }
+    expect(scanRing({ data, width: w, height: h }, { cx: 160, cy: 160, r: 108 })).toEqual({ kind: "song", id: "1440857781" });
+  });
+});
+
+import { buildAlbumDna } from "../album";
+
+describe("DNA de álbum", () => {
+  const input = {
+    album: { id: "99", title: "Disco", artist: "Banda" },
+    tracks: [
+      { title: "Um", duration: 200, sound: null },
+      { title: "Dois", duration: 120, sound: null },
+      { title: "Três", duration: 300, sound: null },
+    ],
+    palette: { dominant: "#1b2a4a", colors: ["#f2c14e", "#e86a92", "#5ad1c4", "#c3b1e1"] },
+  };
+  it("divide os anéis entre as faixas e marca as fronteiras", () => {
+    const dna = buildAlbumDna(input);
+    expect(dna.kind).toBe("album");
+    expect(dna.rings.length).toBeGreaterThanOrEqual(48);
+    expect(dna.rings.filter((r) => r.boundary)).toHaveLength(2);
+    expect(dna.marks?.map((m) => m.label)).toEqual(["Um", "Dois", "Três"]);
+    expect(dna.readings.find((r) => r.label === "Forma")?.value).toBe("3 faixas · 10:20");
+    expect(JSON.stringify(buildAlbumDna(input))).toBe(JSON.stringify(dna));
+  });
+});

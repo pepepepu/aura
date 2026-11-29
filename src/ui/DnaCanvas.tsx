@@ -1,9 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, type ReactNode } from "react";
 import type { Dna } from "../core/dna";
-import { drawCore, drawDna } from "../core/render";
+import { drawCode, drawCore, drawDna } from "../core/render";
+import { OUTER_RADIUS } from "../core/dna";
 
 export interface DnaCanvasHandle {
   setProgress(progress: number): void;
+  setCode(progress: number): void;
+  /** Raio do DNA em pixels de tela (sem o anel do código). */
+  radius(): number;
   canvas(): HTMLCanvasElement | null;
 }
 
@@ -12,10 +16,10 @@ export interface DnaCanvasHandle {
  * Anéis prontos ficam guardados num canvas de apoio; a cada quadro só o anel
  * em formação é redesenhado.
  */
-export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; className?: string; children?: ReactNode }>(function DnaCanvas({ dna, className, children }, ref) {
+export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; className?: string; children?: ReactNode; onTap?: (radius: number) => void }>(function DnaCanvas({ dna, className, children, onTap }, ref) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const state = useRef({ progress: 0, cached: 0, size: 0, dpr: 1, cache: null as HTMLCanvasElement | null });
+  const state = useRef({ code: 0, progress: 0, cached: 0, size: 0, dpr: 1, cache: null as HTMLCanvasElement | null });
   const dnaRef = useRef(dna);
 
   const paint = () => {
@@ -27,7 +31,7 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!current) return;
     const px = s.size * s.dpr;
-    const frame = { cx: px / 2, cy: px / 2, radius: (px / 2) * 0.98 };
+    const frame = { cx: px / 2, cy: px / 2, radius: ((px / 2) * 0.985) / OUTER_RADIUS };
     if (!s.cache || s.cache.width !== px) {
       s.cache = document.createElement("canvas");
       s.cache.width = s.cache.height = px;
@@ -46,6 +50,7 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
     drawCore(ctx, current, frame, Math.min(1, s.progress * 12));
     ctx.drawImage(s.cache, 0, 0);
     drawDna(ctx, current, frame, s.progress, complete);
+    drawCode(ctx, current, frame, s.code);
   };
 
   useImperativeHandle(ref, () => ({
@@ -53,6 +58,11 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
       state.current.progress = progress;
       paint();
     },
+    setCode(progress: number) {
+      state.current.code = progress;
+      paint();
+    },
+    radius: () => ((state.current.size / 2) * 0.985) / OUTER_RADIUS,
     canvas: () => canvasRef.current,
   }));
 
@@ -60,6 +70,7 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
     dnaRef.current = dna;
     state.current.cached = 0;
     state.current.cache = null;
+    state.current.code = 0;
     paint();
   }, [dna]);
 
@@ -83,7 +94,17 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
 
   return (
     <div ref={boxRef} className={`dna-box ${className ?? ""}`}>
-      <canvas ref={canvasRef} className="dna-canvas" role="img" aria-label={dna ? `DNA de ${dna.song.title}` : "DNA em formação"} />
+      <canvas
+        ref={canvasRef}
+        className="dna-canvas"
+        onClick={(e) => {
+          if (!onTap) return;
+          // O canvas gira devagar, mas a distância ao centro não muda com a rotação.
+          const rect = e.currentTarget.getBoundingClientRect();
+          const dist = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+          const radius = ((state.current.size / 2) * 0.985) / OUTER_RADIUS;
+          onTap(dist / radius);
+        }} role="img" aria-label={dna ? `DNA de ${dna.song.title}` : "DNA em formação"} />
       {children}
     </div>
   );

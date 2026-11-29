@@ -8,4 +8,14 @@ export interface Song {
   genre: string;
   previewUrl: string | null;
   durationMs: number;
+  albumId?: string | null;
+  track?: number;
+  disc?: number;
+}
+
+export interface Album {
+  id: string;
+  title: string;
+  artist: string;
+  cover: string;
 }

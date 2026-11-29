@@ -1,10 +1,14 @@
 import type { Dna } from "../core/dna";
-import { drawCore, drawDna } from "../core/render";
+import { drawCode, drawCore, drawDna } from "../core/render";
 
 const FONT = '"Instrument Serif", Georgia, serif';
 
-export function dnaLink(id: string): string {
-  return `${window.location.origin}/dna/${id}`;
+export function dnaPath(dna: Pick<Dna, "kind" | "song">): string {
+  return `/${dna.kind === "album" ? "album" : "dna"}/${dna.song.id}`;
+}
+
+export function dnaLink(dna: Pick<Dna, "kind" | "song">): string {
+  return `${window.location.origin}${dnaPath(dna)}`;
 }
 
 function slug(text: string): string {
@@ -84,7 +88,7 @@ function makeCanvas(layout: Layout, scale = 1): Canvas {
 }
 
 function geometry(layout: Layout, width: number, height: number) {
-  if (layout === "story") return { cx: width / 2, cy: height * 0.53, radius: width * 0.43 };
+  if (layout === "story") return { cx: width / 2, cy: height * 0.53, radius: width * 0.405 };
   return { cx: width / 2, cy: 1130, radius: 860 };
 }
 
@@ -101,7 +105,7 @@ function drawText(c: Canvas, dna: Dna, layout: Layout, alpha = 1): void {
   const inner = width - margin * 2;
 
   ctx.font = `italic 40px ${FONT}`;
-  ctx.fillText("aura · o DNA da música", margin, 150);
+  ctx.fillText(dna.kind === "album" ? "aura · o DNA do álbum" : "aura · o DNA da música", margin, 150);
   const title = fitTitle(ctx, dna.song.title, inner, 112, 64);
   ctx.font = `${title.size}px ${FONT}`;
   title.lines.forEach((line, i) => ctx.fillText(line, margin, 290 + i * title.size * 0.98));
@@ -118,7 +122,7 @@ function drawText(c: Canvas, dna: Dna, layout: Layout, alpha = 1): void {
   });
 
   ctx.font = `28px ${FONT}`;
-  ctx.fillText(dnaLink(dna.song.id).replace(/^https?:\/\//, ""), margin, height - 90);
+  ctx.fillText(dnaLink(dna).replace(/^https?:\/\//, ""), margin, height - 90);
   ctx.restore();
 }
 
@@ -149,7 +153,7 @@ function drawPosterText(c: Canvas, dna: Dna): void {
   });
 
   ctx.font = `52px ${FONT}`;
-  ctx.fillText(dnaLink(dna.song.id).replace(/^https?:\/\//, ""), width / 2, height - 70);
+  ctx.fillText(dnaLink(dna).replace(/^https?:\/\//, ""), width / 2, height - 70);
   ctx.restore();
 }
 
@@ -161,6 +165,7 @@ async function renderStill(dna: Dna, layout: Layout): Promise<Blob> {
   const frame = geometry(layout, c.width, c.height);
   drawCore(c.ctx, dna, frame);
   drawDna(c.ctx, dna, frame, 1);
+  drawCode(c.ctx, dna, frame, 1);
   drawText(c, dna, layout);
   return new Promise((resolve, reject) => c.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("png"))), "image/png"));
 }
@@ -228,6 +233,7 @@ export async function storyVideo(dna: Dna, onProgress: (p: number) => void): Pro
       drawCore(ctx, dna, frame, coreScale);
       ctx.drawImage(cache.canvas, 0, 0);
       drawDna(ctx, dna, frame, progress, complete);
+      drawCode(ctx, dna, frame, Math.max(0, Math.min(1, (t - FORM_END) / 1)));
       drawText(c, dna, "story", Math.min(1, Math.max(0, (t - 0.2) / 1.2)));
       onProgress(Math.min(1, t / TOTAL));
       if (t < TOTAL) requestAnimationFrame(tick);
@@ -265,7 +271,7 @@ export async function shareFile(blob: Blob, name: string, title: string): Promis
 }
 
 export async function shareLink(dna: Dna): Promise<"shared" | "copied"> {
-  const url = dnaLink(dna.song.id);
+  const url = dnaLink(dna);
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   if (coarse && navigator.share) {
     try {

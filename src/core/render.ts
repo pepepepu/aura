@@ -2,7 +2,8 @@
  * Desenho do DNA em qualquer canvas 2D: na tela, no story e no pôster.
  */
 
-import { CORE_RADIUS, type Dna, type Ring } from "./dna";
+import { CODE_RADIUS, CODE_WIDTH, CORE_RADIUS, type Dna, type Ring } from "./dna";
+import { encodeRing, SLOTS } from "./code";
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -92,4 +93,34 @@ export function drawDna(ctx: Ctx, dna: Dna, frame: Frame, progress = 1, from = 0
   const complete = Math.floor(exact);
   for (let i = from; i < Math.min(complete, total); i++) drawRing(ctx, dna, dna.rings[i], frame, 1);
   if (complete < total && exact > complete) drawRing(ctx, dna, dna.rings[complete], frame, exact - complete);
+}
+
+/** Anel externo com o código da música. `sweep` (0..1) desenha a volta aos poucos. */
+export function drawCode(ctx: Ctx, dna: Dna, frame: Frame, sweep = 1): void {
+  if (sweep <= 0) return;
+  const slots = encodeRing(dna.kind, dna.song.id);
+  const step = TAU / SLOTS;
+  const limit = TAU * Math.min(1, sweep);
+  ctx.save();
+  ctx.strokeStyle = dna.ink;
+  ctx.lineWidth = CODE_WIDTH * frame.radius;
+  ctx.lineCap = "butt";
+  let i = 0;
+  while (i < SLOTS) {
+    if (!slots[i]) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < SLOTS && slots[j]) j++;
+    const from = i * step;
+    const to = Math.min(j * step, limit);
+    if (from < limit) {
+      ctx.beginPath();
+      ctx.arc(frame.cx, frame.cy, CODE_RADIUS * frame.radius, dna.rotation + from, dna.rotation + to);
+      ctx.stroke();
+    }
+    i = j;
+  }
+  ctx.restore();
 }
