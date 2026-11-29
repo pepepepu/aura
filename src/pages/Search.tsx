@@ -7,29 +7,7 @@ import { HOME, fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
 import { AmbientField } from "../ui/AmbientField";
 import { SplitText } from "../ui/SplitText";
 import { IconSearch } from "../ui/Icons";
-import { Discos, Indice, Poema, type ResultStyle } from "../ui/Results";
-
-const STYLES: Record<ResultStyle, typeof Indice> = { indice: Indice, discos: Discos, poema: Poema };
-
-/** Estilo da lista: ?lista=indice|discos|poema (fica lembrado neste navegador). */
-function readStyle(): ResultStyle {
-  const fromUrl = new URLSearchParams(window.location.search).get("lista");
-  if (fromUrl && fromUrl in STYLES) {
-    try {
-      localStorage.setItem("aura:lista", fromUrl);
-    } catch {
-      /* navegação privada */
-    }
-    return fromUrl as ResultStyle;
-  }
-  try {
-    const saved = localStorage.getItem("aura:lista");
-    if (saved && saved in STYLES) return saved as ResultStyle;
-  } catch {
-    /* navegação privada */
-  }
-  return "indice";
-}
+import { Discos } from "../ui/Results";
 
 export interface Origin {
   x: number;
@@ -46,7 +24,6 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Song[]>([]);
   const [status, setStatus] = useState<Status>("idle");
-  const [style] = useState<ResultStyle>(readStyle);
   const busy = useRef(false);
 
   // Volta ao clima da busca e faz a abertura.
@@ -113,8 +90,6 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
     };
   }, [query]);
 
-  const List = STYLES[style];
-
   const pick = (song: Song, button: HTMLButtonElement) => {
     if (busy.current) return;
     busy.current = true;
@@ -171,7 +146,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
         {status === "loading" && !results.length && <p className="note">procurando…</p>}
         {status === "empty" && <p className="note">nada encontrado</p>}
         {status === "error" && <p className="note">a busca falhou, tente de novo</p>}
-        {results.length > 0 && <List songs={results} onPick={pick} />}
+        {results.length > 0 && <Discos songs={results} onPick={pick} />}
       </div>
 
       <footer className="search-foot">

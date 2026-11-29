@@ -272,71 +272,6 @@ img {
   align-self: end;
 }
 
-/* Índice */
-.indice li {
-  position: relative;
-  height: var(--row);
-}
-
-.indice-row {
-  display: grid;
-  grid-template-columns: 2.1em calc(var(--row) * 0.56) minmax(0, 1fr);
-  align-items: center;
-  column-gap: 0.75em;
-  width: 100%;
-  height: 100%;
-}
-
-.indice-n {
-  font-style: italic;
-  font-size: clamp(14px, calc(var(--row) * 0.24), 19px);
-  font-variant-numeric: tabular-nums;
-}
-
-.indice .thumb {
-  width: 100%;
-}
-
-.indice-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 0.1em;
-  line-height: 1.08;
-}
-
-.indice-title,
-.indice-artist,
-.disc-title,
-.disc-artist {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0.04em 0;
-}
-
-.indice-title {
-  font-size: clamp(19px, calc(var(--row) * 0.38), 30px);
-  text-decoration: underline;
-  text-decoration-thickness: var(--line);
-  text-underline-offset: 0.18em;
-}
-
-.indice-artist {
-  font-style: italic;
-  font-size: clamp(14px, calc(var(--row) * 0.25), 19px);
-}
-
-.rule {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--line);
-  background: var(--ink);
-  transform-origin: left center;
-}
-
 /* Discos */
 .discos ul {
   display: grid;
@@ -385,42 +320,6 @@ img {
   max-width: 100%;
   font-style: italic;
   font-size: clamp(13px, calc(var(--disc) * 0.1), 16px);
-}
-
-/* Poema */
-.poema-text {
-  min-height: 0;
-  overflow: hidden;
-  font-size: clamp(22px, min(6.4cqw, 3.9cqh), 40px);
-  line-height: 1.35;
-  padding: 0.05em 0;
-}
-
-.poema-item {
-  display: inline;
-  font-size: inherit;
-  line-height: inherit;
-}
-
-.poema .thumb {
-  display: inline-block;
-  width: 0.8em;
-  margin-right: 0.22em;
-  vertical-align: -0.08em;
-}
-
-.poema-title {
-  text-decoration: underline;
-  text-decoration-thickness: var(--line);
-  text-underline-offset: 0.16em;
-}
-
-.poema-artist {
-  font-style: italic;
-}
-
-.poema .pager {
-  min-height: 1.6em;
 }
 
 .chips {

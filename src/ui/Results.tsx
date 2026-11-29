@@ -3,8 +3,6 @@ import { gsap } from "gsap";
 import type { Song } from "../core/song";
 import { coverAt } from "../services/music";
 
-export type ResultStyle = "indice" | "discos" | "poema";
-
 interface Props {
   songs: Song[];
   onPick: (song: Song, button: HTMLButtonElement) => void;
@@ -37,57 +35,6 @@ function paginate<T>(items: T[], perPage: number, page: number) {
   const per = Math.max(1, perPage);
   const pages = Math.max(1, Math.ceil(items.length / per));
   return { pages, visible: items.slice(page * per, page * per + per) };
-}
-
-const two = (n: number) => String(n).padStart(2, "0");
-
-/* ---------- Índice: lista editorial, como o sumário de um livro ---------- */
-
-export function Indice({ songs, onPick }: Props) {
-  const [ref, { h }] = useBox<HTMLDivElement>();
-  const [page, setPage] = useState(0);
-  const row = Math.max(52, Math.min(78, h / 5.5));
-  const capacity = Math.max(1, Math.floor(h / row));
-  const per = songs.length > capacity ? capacity - 1 : capacity;
-  const { pages, visible } = paginate(songs, per, page);
-
-  useEffect(() => setPage(0), [songs]);
-
-  useLayoutEffect(() => {
-    if (!visible.length) return;
-    const ctx = gsap.context(() => {
-      gsap
-        .timeline({ defaults: { ease: "power3.out" } })
-        .fromTo(".rule", { scaleX: 0 }, { scaleX: 1, duration: 1.4, ease: "expo.inOut", stagger: 0.07 }, 0)
-        .fromTo(".indice-n", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 1, stagger: 0.07 }, 0.25)
-        .fromTo(".thumb", { scale: 0, rotate: -120 }, { scale: 1, rotate: 0, duration: 1.2, ease: "back.out(1.4)", stagger: 0.07 }, 0.3)
-        .fromTo(".indice-text > *", { opacity: 0, x: 18, filter: "blur(8px)" }, { opacity: 1, x: 0, filter: "blur(0px)", duration: 1.2, stagger: 0.05 }, 0.35)
-        .fromTo(".pager", { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.8);
-    }, ref);
-    return () => ctx.revert();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songs, page, per]);
-
-  return (
-    <div ref={ref} className="results indice" style={{ ["--row" as string]: `${row}px` }}>
-      <ol>
-        {visible.map((song, i) => (
-          <li key={song.id}>
-            <button type="button" className="result indice-row" onClick={(e) => onPick(song, e.currentTarget)}>
-              <span className="indice-n">{two(page * per + i + 1)}</span>
-              <img className="thumb" src={coverAt(song.cover, 100)} alt="" draggable={false} />
-              <span className="indice-text">
-                <span className="indice-title">{song.title}</span>
-                <span className="indice-artist">{song.artist}</span>
-              </span>
-            </button>
-            <span className="rule" aria-hidden="true" />
-          </li>
-        ))}
-      </ol>
-      <Pager page={page} pages={pages} onNext={() => setPage((p) => (p + 1) % pages)} />
-    </div>
-  );
 }
 
 /* ---------- Discos: as capas viram discos que giram devagar ---------- */
@@ -157,82 +104,6 @@ export function Discos({ songs, onPick }: Props) {
         ))}
       </ul>
       <Pager page={page} pages={pages} onNext={() => setPage((p) => (p + 1) % pages)} />
-    </div>
-  );
-}
-
-/* ---------- Poema: os resultados viram um parágrafo para ler ---------- */
-
-export function Poema({ songs, onPick }: Props) {
-  const [ref, { w, h }] = useBox<HTMLDivElement>();
-  const textRef = useRef<HTMLParagraphElement>(null);
-  const [start, setStart] = useState(0);
-  // null enquanto mede: tudo é desenhado invisível e contamos o que cabe.
-  const [count, setCount] = useState<number | null>(null);
-
-  useEffect(() => setStart(0), [songs]);
-  const [pass, setPass] = useState(0);
-  useEffect(() => {
-    setCount(null);
-    setPass((n) => n + 1);
-  }, [songs, start, w, h]);
-
-  // Como o texto corre em linha, cortar depois do item k não muda nada antes dele:
-  // basta ver quantos itens terminam dentro do parágrafo.
-  useLayoutEffect(() => {
-    const el = textRef.current;
-    if (!el || count !== null) return;
-    const limit = el.getBoundingClientRect().bottom + 1;
-    const items = Array.from(el.querySelectorAll<HTMLElement>(".poema-item"));
-    let fits = 0;
-    for (const item of items) {
-      const rects = item.getClientRects();
-      const last = rects[rects.length - 1];
-      if (last && last.bottom <= limit) fits++;
-      else break;
-    }
-    setCount(Math.max(1, fits));
-  }, [count, pass]);
-
-  const settled = count !== null;
-  const shown = count ?? songs.length - start;
-
-  useLayoutEffect(() => {
-    if (!settled || !shown) return;
-    const ctx = gsap.context(() => {
-      gsap
-        .timeline({ defaults: { ease: "power3.out" } })
-        .fromTo(".poema-item", { opacity: 0, filter: "blur(12px)", scale: 0.94 }, { opacity: 1, filter: "blur(0px)", scale: 1, duration: 1.4, stagger: 0.12 }, 0)
-        .fromTo(".sep", { opacity: 0 }, { opacity: 1, duration: 1, stagger: 0.12 }, 0.4)
-        .fromTo(".thumb", { scale: 0 }, { scale: 1, duration: 1, ease: "back.out(1.6)", stagger: 0.12 }, 0.2)
-        .fromTo(".pager", { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.9);
-    }, ref);
-    return () => ctx.revert();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settled, start, shown]);
-
-  const visible = songs.slice(start, start + shown);
-  const more = start + shown < songs.length || start > 0;
-
-  return (
-    <div ref={ref} className="results poema">
-      <p ref={textRef} className="poema-text" style={{ visibility: settled ? "visible" : "hidden" }}>
-        {visible.map((song, i) => (
-          <span key={song.id}>
-            <button type="button" className="result poema-item" onClick={(e) => onPick(song, e.currentTarget)}>
-              <img className="thumb" src={coverAt(song.cover, 100)} alt="" draggable={false} />
-              <span className="poema-title">{song.title}</span>
-              <span className="poema-artist">, {song.artist}</span>
-            </button>
-            {i < visible.length - 1 && <span className="sep"> · </span>}
-          </span>
-        ))}
-      </p>
-      {more && (
-        <button type="button" className="link pager" onClick={() => setStart((s) => (s + shown >= songs.length ? 0 : s + shown))}>
-          {start + shown < songs.length ? "mais" : "do início"}
-        </button>
-      )}
     </div>
   );
 }
