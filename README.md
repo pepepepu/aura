@@ -1,24 +1,78 @@
-# aura · o DNA da música
+<div align="center">
 
-> Busque uma música e veja o DNA dela.
+# aura
+
+### *a música, por dentro*
+
+Busque uma música e veja o DNA dela: um desenho único, feito do som, da harmonia e da forma de cada canção.
+
+**[musical-aura.vercel.app](https://musical-aura.vercel.app)** · sem conta, sem login
 
 [![CI](https://github.com/pepepepu/aura/actions/workflows/ci.yml/badge.svg)](https://github.com/pepepepu/aura/actions/workflows/ci.yml)
+![React 19](https://img.shields.io/badge/React-19-15101f?logo=react&logoColor=9fd8ff)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-15101f?logo=typescript&logoColor=9fd8ff)
+![GSAP](https://img.shields.io/badge/GSAP-3-15101f?logo=greensock&logoColor=9fd8ff)
+![Vercel](https://img.shields.io/badge/Vercel-deploy-15101f?logo=vercel&logoColor=9fd8ff)
 
-**Experimente: [musical-aura.vercel.app](https://musical-aura.vercel.app)** (sem conta, sem login)
+<br />
 
-## O que é
+<img src="docs/readme/dna.jpg" alt="Três DNAs gerados pelo Aura, em vermelho, verde e azul" width="100%" />
 
-Visualizadores de música costumam pular junto com a batida. O Aura faz outra coisa: escuta a música inteira de uma vez e devolve uma imagem parada, única, que mostra o que ela **é**. Como uma impressão digital, ou um corte de tronco de árvore.
+</div>
 
-- **Do centro para fora** está o tempo, do primeiro ao último segundo.
-- **A volta de cada anel** é a harmonia, no ciclo de quintas.
-- **A espessura** é a intensidade; **o tremor** é a textura e a dinâmica.
-- **Linhas finas** marcam onde a música muda de parte (intro, verso, refrão, ponte).
-- **As cores** vêm do tom (a cromestesia de Scriabin), de cada trecho e da capa.
+<br />
 
-A mesma música gera sempre o mesmo desenho. Ele pode virar um vídeo vertical para o story (sem o áudio; a música entra pelo adesivo do Instagram), uma imagem 9:16, um wallpaper só com o desenho ou um link (`/dna/<id>`). O anel externo guarda o código da música: a câmera do Aura (`/ler`) reconhece um story, um wallpaper ou a tela de outro celular e abre o DNA. Também há o DNA de um álbum inteiro (`/album/<id>`).
+## ✦ A ideia
 
-## Como funciona
+Visualizadores de música costumam pular junto com a batida. O Aura faz o contrário: escuta a música e devolve **uma imagem parada** que mostra o que ela é, como uma impressão digital ou o corte de um tronco de árvore.
+
+A mesma música gera sempre o mesmo desenho. Duas músicas nunca geram o mesmo.
+
+<table>
+<tr><td>⏳ <b>Do centro para fora</b></td><td>o tempo, do primeiro ao último segundo</td></tr>
+<tr><td>🎼 <b>A volta de cada anel</b></td><td>a harmonia, no ciclo de quintas</td></tr>
+<tr><td>🔊 <b>A espessura</b></td><td>a intensidade</td></tr>
+<tr><td>🌫️ <b>O tremor</b></td><td>a textura e a dinâmica</td></tr>
+<tr><td>〰️ <b>As linhas finas</b></td><td>onde a música muda de parte: intro, verso, refrão, ponte</td></tr>
+<tr><td>🎨 <b>As cores</b></td><td>o tom (cromestesia de Scriabin), cada trecho e a capa</td></tr>
+</table>
+
+<br />
+
+## ✦ A experiência
+
+<img src="docs/readme/telas.jpg" alt="Telas do Aura: busca em discos, o DNA se formando e o DNA pronto" width="100%" />
+
+1. **Busque** uma música. Os resultados aparecem como discos.
+2. **Revele.** O Aura ouve a prévia e os anéis nascem do centro para fora, no ritmo da música.
+3. **Leia.** Tom, luz, textura e forma da canção aparecem junto do desenho.
+4. **Leve com você** como story, imagem, wallpaper ou link.
+
+Também dá para ver o **DNA de um álbum inteiro**, com cada faixa ocupando a sua parte dos anéis.
+
+<br />
+
+## ✦ Compartilhe e leia
+
+<table>
+<tr>
+<td width="46%"><img src="docs/readme/compartilhar.jpg" alt="Story e wallpaper exportados pelo Aura" /></td>
+<td>
+
+- **Story**: vídeo vertical 9:16 com o DNA se formando. A música entra pelo adesivo do Instagram.
+- **Imagem**: o DNA com o nome da música e as leituras.
+- **Wallpaper**: só o desenho, sem texto, para a tela do celular.
+- **Link**: `/dna/<id>` abre o DNA para quem receber.
+
+O anel externo, quase invisível, guarda o código da música. Em **ler um DNA**, a câmera reconhece um story, um wallpaper ou a tela de outro celular e abre aquele DNA. A leitura acontece toda no aparelho.
+
+</td>
+</tr>
+</table>
+
+<br />
+
+## ✦ Por dentro
 
 ```
 busca (iTunes Search API) ──► prévia de 30 s ──► análise no navegador
@@ -27,23 +81,23 @@ busca (iTunes Search API) ──► prévia de 30 s ──► análise no navega
 letra sincronizada (LRCLIB) ──► forma da música inteira
                                 intro, versos, refrões (linhas que se repetem),
                                 trechos instrumentais, final
-capa ──► paleta (fundo + cores vivas) ──► cor do texto sempre com contraste AA
+capa ──► paleta (fundo + cores vivas) ──► texto sempre com contraste AA
                          │
                          ▼
               DNA determinístico (src/core/dna.ts)
               ► canvas na tela, story, vídeo e wallpaper
 ```
 
-- **Motor puro e testado.** Análise de áudio (FFT própria), tom (Krumhansl-Schmuckler), forma pela letra, paleta, contraste e o DNA ficam em `src/core`, sem React, cobertos por testes com Vitest.
-- **Nada de contas.** O Aura começou integrado ao Last.fm e ao Spotify. Quando a API do Last.fm passou a exigir assinatura (dezembro de 2026) e o Spotify limitou apps em modo de desenvolvimento, o projeto foi refeito para não depender de plataforma nenhuma.
-- **Funções serverless como fronteira.** `api/songs.ts` (catálogo), `api/lyrics.ts` (letras, com cache) e `api/cover.ts` (capas pelo nosso domínio, para o canvas ler as cores).
-- **Sem rolagem.** Toda tela se ajusta à altura e à largura disponíveis; no desktop, o conteúdo fica em linha.
+- **Motor puro e testado.** A análise de áudio (com FFT própria), o tom (Krumhansl-Schmuckler), a forma pela letra, a paleta, o contraste, o DNA e o código do anel ficam em `src/core`, sem React, cobertos por testes com Vitest.
+- **Sem contas.** O Aura começou integrado ao Last.fm e ao Spotify. Quando as duas plataformas fecharam o acesso, ele foi refeito para não depender de nenhuma.
+- **Funções serverless como fronteira.** `api/songs.ts` (catálogo), `api/lyrics.ts` (letras, com cache) e `api/cover.ts` (capas pelo próprio domínio, para o canvas ler as cores).
+- **Feito para o celular.** Nenhuma tela rola: tudo se ajusta à altura e à largura disponíveis, e as transições são todas em GSAP.
 
-## Tecnologia
+**Tecnologia:** React 19 · TypeScript · Vite · GSAP · Canvas 2D · Web Audio · MediaRecorder · Vercel Functions · Vitest · GitHub Actions
 
-React 19, TypeScript, Vite, GSAP, Canvas 2D, Web Audio, MediaRecorder, Vercel Functions, Vitest e GitHub Actions.
+<br />
 
-## Rodando localmente
+## ✦ Rodando localmente
 
 Não precisa de chave de API.
 
@@ -51,11 +105,15 @@ Não precisa de chave de API.
 git clone https://github.com/pepepepu/aura.git
 cd aura
 npm install
-npm run dev   # front-end + funções de /api em http://localhost:5173
+npm run dev        # app + funções de /api em http://localhost:5173
 npm test
 ```
 
-Em desenvolvimento, um plugin do Vite (`vite.config.ts`) executa as funções de `api/` no mesmo servidor, então não é preciso instalar a CLI da Vercel.
+Para testar a câmera (**ler um DNA**) no celular, use `npm run dev:https` e abra o endereço `https://` que aparecer, aceitando o aviso de certificado. Os navegadores só liberam a câmera em endereços seguros.
+
+<sub>As imagens deste README usam músicas fictícias de demonstração.</sub>
+
+<br />
 
 ## 💌 Bora trocar uma ideia?
 
