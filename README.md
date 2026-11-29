@@ -70,14 +70,14 @@ git clone https://github.com/pepepepu/aura.git
 cd aura
 npm install
 
-# Front-end + funções serverless em http://localhost:3000
-npx vercel dev
+# Front-end + funções de /api em http://localhost:5173
+npm run dev
 
 # Testes
 npm test
 ```
 
-`npm run dev` sobe só o front-end com o Vite. A busca de músicas depende das funções em `/api`, por isso use o `vercel dev` para testar tudo.
+Em desenvolvimento, um plugin do Vite (`vite.config.ts`) executa as funções de `api/` no mesmo servidor, então não é preciso instalar a CLI da Vercel.
 
 ## 💌 Bora trocar uma ideia?
 

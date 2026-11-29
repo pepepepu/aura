@@ -11,7 +11,6 @@ import {
   Text,
   TextInput,
 } from "../../components";
-import { lightenForInk } from "../../core/color";
 import { computeCompatibility, type CompatibilityResult } from "../../core/compatibility";
 import {
   buildCompatibilityQuery,
@@ -78,13 +77,13 @@ const ChooseStep: React.FC<ChooseStepProps> = ({ heading, subheading, cta, initi
       <Column>
         <Heading>{heading}</Heading>
         <Body>{subheading}</Body>
+      </Column>
+      <Column>
         <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" aria-label="Seu nome" maxLength={24} />
+        <SongPicker selected={songs} onChange={setSongs} max={SONGS_PER_PERSON} color={INK} />
         <PillButton disabled={!ready} onClick={submit}>
           {ready ? cta : `Escolha ${SONGS_PER_PERSON - songs.length} música(s)`}
         </PillButton>
-      </Column>
-      <Column>
-        <SongPicker selected={songs} onChange={setSongs} max={SONGS_PER_PERSON} color={INK} />
       </Column>
     </>
   );
@@ -278,11 +277,13 @@ const Compatibilidade: React.FC = () => {
   useEffect(() => setCreatedInvite(null), [location.search]);
 
   const done = state?.status === "done" ? state : null;
-  const backgroundColor = lightenForInk(done ? done.result.blendedBackground : theme.backgroundColor);
+  const backgroundColor = done ? done.result.blendedBackground : theme.backgroundColor;
   const colors = done ? [...done.result.blended, done.result.auraA[0] ?? backgroundColor] : theme.colors;
 
   let content: React.ReactNode;
+  let stepKey: string;
   if (a && b) {
+    stepKey = `resultado-${state?.status ?? "loading"}`;
     if (!state || state.status === "loading") {
       content = (
         <Column $align="center">
@@ -302,6 +303,7 @@ const Compatibilidade: React.FC = () => {
       content = <ResultView a={a} b={b} result={state.result} />;
     }
   } else if (a) {
+    stepKey = "responder";
     content = (
       <ChooseStep
         heading={`${a.name} te chamou para um encontro de auras`}
@@ -312,8 +314,10 @@ const Compatibilidade: React.FC = () => {
       />
     );
   } else if (createdInvite) {
+    stepKey = "convite";
     content = <InviteStep person={createdInvite} />;
   } else {
+    stepKey = "criar";
     content = (
       <ChooseStep
         heading="As suas músicas combinam?"
@@ -326,7 +330,7 @@ const Compatibilidade: React.FC = () => {
   }
 
   return (
-    <PageLayout title={TITLE} colors={colors} backgroundColor={backgroundColor} textColor={INK}>
+    <PageLayout title={TITLE} colors={colors} backgroundColor={backgroundColor} textColor={INK} stepKey={stepKey}>
       {content}
     </PageLayout>
   );

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import styled from "styled-components";
+import { AnimatePresence, motion } from "motion/react";
 import type { Song } from "../../../core/types";
 import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { coverThumb, searchSongs } from "../../../services/music";
@@ -98,20 +99,29 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
     <Box $width="100%" $gap="14px">
       {selected.length > 0 && (
         <List aria-label="Músicas escolhidas">
-          {selected.map((song, i) => (
-            <li key={song.id}>
-              <Row $color={color} type="button" onClick={() => remove(song.id)} aria-label={`Remover ${song.title}`}>
-                <Text $fontFamily="Instrument Serif" $fontSize="1.1rem" $color={color}>
-                  {i + 1}
-                </Text>
-                <Cover src={coverThumb(song.cover)} alt="" $size={40} />
-                <SongText song={song} color={color} />
-                <Text $fontFamily="Instrument Serif" $fontSize="1.3rem" $color={color} aria-hidden>
-                  ×
-                </Text>
-              </Row>
-            </li>
-          ))}
+          <AnimatePresence initial={false}>
+            {selected.map((song, i) => (
+              <motion.li
+                key={song.id}
+                layout
+                initial={{ opacity: 0, filter: "blur(8px)" }}
+                animate={{ opacity: 1, filter: "blur(0px)" }}
+                exit={{ opacity: 0, filter: "blur(8px)" }}
+                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <Row $color={color} type="button" onClick={() => remove(song.id)} aria-label={`Remover ${song.title}`}>
+                  <Text $fontFamily="Instrument Serif" $fontSize="1.1rem" $color={color} style={{ width: 16, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+                    {i + 1}
+                  </Text>
+                  <Cover src={coverThumb(song.cover)} alt="" $size={40} />
+                  <SongText song={song} color={color} />
+                  <Text $fontFamily="Instrument Serif" $fontSize="1.3rem" $color={color} aria-hidden>
+                    ×
+                  </Text>
+                </Row>
+              </motion.li>
+            ))}
+          </AnimatePresence>
         </List>
       )}
 
@@ -139,12 +149,17 @@ const SongPicker: React.FC<SongPickerProps> = ({ selected, onChange, max, color 
               {results.slice(0, MAX_RESULTS).map((song) => {
                 const alreadyPicked = selected.some((s) => s.id === song.id);
                 return (
-                  <li key={song.id}>
+                  <motion.li
+                    key={song.id}
+                    initial={{ opacity: 0, filter: "blur(8px)" }}
+                    animate={{ opacity: 1, filter: "blur(0px)" }}
+                    transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                  >
                     <Row $color={color} type="button" disabled={alreadyPicked} onClick={() => add(song)}>
                       <Cover src={coverThumb(song.cover)} alt="" $size={40} />
                       <SongText song={song} color={color} />
                     </Row>
-                  </li>
+                  </motion.li>
                 );
               })}
             </List>

@@ -162,7 +162,7 @@ const Tarot: React.FC = () => {
   const card = useMemo(() => (name ? drawDailyCard(name, today) : null), [name, today]);
 
   const palette = card?.colorPalette ?? ["#DF8FEE", "#E773B8", "#EB8079", "#EE9965", "#EFAD57"];
-  const backgroundColor = lightenForInk(isRevealed ? palette[0] : "#cdb4ff");
+  const backgroundColor = isRevealed ? palette[0] : "#cdb4ff";
 
   const chooseName = (value: string) => {
     saveName(value);
@@ -180,7 +180,7 @@ const Tarot: React.FC = () => {
   };
 
   return (
-    <PageLayout title="Tarot do dia" colors={palette.slice(1)} backgroundColor={backgroundColor} textColor={INK}>
+    <PageLayout title="Tarot do dia" colors={palette.slice(1)} backgroundColor={backgroundColor} textColor={INK} stepKey={card ? "carta" : "nome"}>
       {!card ? (
         <AskName onDone={chooseName} />
       ) : (
@@ -209,7 +209,7 @@ const Tarot: React.FC = () => {
                 </div>
                 <div style={{ ...faceStyle, transform: "rotateY(180deg) translateZ(1px)" }}>
                   <Box $width="100%" $height="100%" $border={`1px solid ${INK}`}>
-                    <AuraBG width="100%" height="100%" colors={palette.slice(1)} backgroundColor={lightenForInk(palette[0])} interactive={false} grainy>
+                    <AuraBG width="100%" height="100%" colors={palette.slice(1).map((c) => lightenForInk(c, 0.32))} backgroundColor={lightenForInk(palette[0])} interactive={false} grainy>
                       <Box $width="100%" $height="100%" $justifyContent="space-between">
                         <Box $width="100%" $padding="20px">
                           <Text $fontFamily={font} $fontSize="1.1rem" $color={INK}>

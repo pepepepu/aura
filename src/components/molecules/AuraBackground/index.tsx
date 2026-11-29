@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from "react";
 import styled from "styled-components";
 import {
+  animate,
   motion,
   useMotionValue,
   useSpring,
@@ -40,6 +41,7 @@ interface WanderingShapeProps {
 const AuraWrapper = styled(Box)`
   position: relative;
   overflow: hidden;
+  transition: background-color 2.8s ease-in-out;
 `;
 
 const Shape = styled(motion.div)`
@@ -70,6 +72,9 @@ const ContentWrapper = styled(Box)`
   height: 100%;
   background: transparent;
 `;
+
+const createGradient = (c: string) =>
+  `radial-gradient(circle at center, ${c} 0%, rgba(0, 0, 0, 0) 60%)`;
 
 const WanderingShape: React.FC<WanderingShapeProps> = ({
   initialStyle,
@@ -133,15 +138,17 @@ const WanderingShape: React.FC<WanderingShapeProps> = ({
     }
   }, [controls, speed, isExpanding, isFadingOut, onExpandComplete]);
 
-  const createGradient = (c: string) =>
-    `radial-gradient(circle at center, ${c} 0%, transparent 60%)`;
+  // A cor muda devagar, como uma aura que se transforma, em vez de trocar de uma vez.
+  const background = useMotionValue(createGradient(color));
+  useEffect(() => {
+    const animation = animate(background, createGradient(color), {
+      duration: 2.8,
+      ease: "easeInOut",
+    });
+    return () => animation.stop();
+  }, [background, color]);
 
-  return (
-    <Shape
-      animate={controls}
-      style={{ ...initialStyle, background: createGradient(color) }}
-    />
-  );
+  return <Shape animate={controls} style={{ ...initialStyle, background }} />;
 };
 
 const AuraBackground: React.FC<AuraBackgroundProps> = ({
