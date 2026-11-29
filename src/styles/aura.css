@@ -556,7 +556,8 @@ img {
 }
 
 .stage:not(.phase-done) .reading,
-.stage:not(.phase-done) .action {
+.stage:not(.phase-done) .action,
+.stage:not(.phase-done) .album-link {
   opacity: 0;
 }
 

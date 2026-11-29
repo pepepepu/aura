@@ -4,6 +4,19 @@
 
 import { CODE_RADIUS, CODE_WIDTH, CORE_RADIUS, type Dna, type Ring } from "./dna";
 import { encodeRing, SLOTS } from "./code";
+import { contrastRatio, mixHex } from "./color";
+
+/** Contraste do anel do código com o fundo: discreto, mas ainda legível pela câmera. */
+const CODE_CONTRAST = 1.35;
+
+/** Tom do anel do código: o fundo puxado em direção à tinta só até o contraste mínimo. */
+export function codeColor(dna: Pick<Dna, "background" | "ink">): string {
+  for (let w = 0.05; w < 1; w += 0.025) {
+    const color = mixHex(dna.background, dna.ink, w);
+    if (contrastRatio(color, dna.background) >= CODE_CONTRAST) return color;
+  }
+  return dna.ink;
+}
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -102,7 +115,7 @@ export function drawCode(ctx: Ctx, dna: Dna, frame: Frame, sweep = 1): void {
   const step = TAU / SLOTS;
   const limit = TAU * Math.min(1, sweep);
   ctx.save();
-  ctx.strokeStyle = dna.ink;
+  ctx.strokeStyle = codeColor(dna);
   ctx.lineWidth = CODE_WIDTH * frame.radius;
   ctx.lineCap = "butt";
   let i = 0;

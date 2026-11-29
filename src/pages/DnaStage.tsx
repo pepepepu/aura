@@ -129,75 +129,77 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
     if (phase === "ready" && auto) start();
   }, [phase, auto, start]);
 
-  // "Ouvindo": anel girando ao redor da capa.
+  // "Ouvindo": anel girando ao redor da capa. Ao sair desta fase as animações
+  // só param (kill), sem voltar ao estado inicial: a formação continua daí.
   useLayoutEffect(() => {
     if (phase !== "listening") return;
     const ctx = gsap.context(() => {
       gsap.fromTo(".listen-ring", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.9, ease: "expo.out" });
-      gsap.to(".listen-ring", { rotate: 360, duration: 3.2, ease: "none", repeat: -1 });
+      gsap.to(".listen-ring", { rotate: "+=360", duration: 3.2, ease: "none", repeat: -1 });
       gsap.to(".core-cover", { scale: 1.06, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: -1 });
       gsap.fromTo(gsap.utils.toArray(".ticker"), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" });
     }, root);
-    return () => ctx.revert();
+    return () => ctx.kill();
   }, [phase]);
 
-  // Formação: os anéis nascem do centro para fora, no ritmo da prévia.
+  // Formação e fim numa linha do tempo só: os anéis nascem do centro para fora
+  // e, antes de o último fechar, as leituras e as ações já começam a entrar.
+  const flow = useRef<gsap.core.Timeline | null>(null);
   useLayoutEffect(() => {
     if (phase !== "forming" || !dna) return;
     const fast = reducedMotion();
     const state = { p: 0 };
     let lastKind = "";
-    const ctx = gsap.context(() => {
-      gsap
-        .timeline({ onComplete: () => setPhase("done") })
-        .set(".ticker", { opacity: 1 })
-        .to(".listen-ring", { opacity: 0, scale: 1.6, duration: 0.8, ease: "expo.out" }, 0)
-        .fromTo(".dna-canvas", { rotate: -40, scale: 0.86 }, { rotate: 0, scale: 1, duration: fast ? 0.01 : 8.2, ease: "power3.out" }, 0)
-        .to(
-          state,
-          {
-            p: 1,
-            duration: fast ? 0.01 : 7.6,
-            ease: "power1.inOut",
-            onUpdate: () => {
-              canvas.current?.setProgress(state.p);
-              const t = state.p * dna.duration;
-              const kind = labelAt(dna, t);
-              if (timeRef.current) timeRef.current.textContent = formatDuration(t);
-              if (kind !== lastKind && kindRef.current) {
-                lastKind = kind;
-                const el = kindRef.current;
-                gsap.fromTo(el, { opacity: 0, filter: "blur(8px)", scale: 0.92 }, { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.9, ease: "power3.out", overwrite: true });
-                el.textContent = kind;
-              }
-            },
+    const grow = fast ? 0.01 : 7.6;
+    const tl = gsap.timeline();
+    flow.current = tl;
+    tl.to(".listen-ring", { opacity: 0, scale: 1.6, duration: 0.9, ease: "expo.out", overwrite: true }, 0)
+      .to(".core-cover", { scale: 1, duration: 0.9, ease: "sine.out", overwrite: true }, 0)
+      .fromTo(".dna-canvas", { rotate: -40, scale: 0.86 }, { rotate: 0, scale: 1, duration: fast ? 0.01 : 8.2, ease: "power2.out" }, 0)
+      .to(
+        state,
+        {
+          p: 1,
+          duration: grow,
+          ease: "power1.inOut",
+          onUpdate: () => {
+            canvas.current?.setProgress(state.p);
+            const t = state.p * dna.duration;
+            const kind = labelAt(dna, t);
+            if (timeRef.current) timeRef.current.textContent = formatDuration(t);
+            if (kind !== lastKind && kindRef.current) {
+              lastKind = kind;
+              const el = kindRef.current;
+              gsap.fromTo(el, { opacity: 0, filter: "blur(8px)", scale: 0.92 }, { opacity: 1, filter: "blur(0px)", scale: 1, duration: 0.9, ease: "power3.out", overwrite: true });
+              el.textContent = kind;
+            }
           },
-          0.2,
-        );
-    }, root);
-    return () => ctx.revert();
+        },
+        0.2,
+      )
+      // O fim começa enquanto os últimos anéis ainda se fecham.
+      .addLabel("reveal", fast ? 0 : 0.2 + grow - 1.1)
+      .call(() => setPhase("done"), [], "reveal")
+      .to(".ticker", { opacity: 0, filter: "blur(8px)", scale: 0.96, duration: 0.9, ease: "power2.inOut" }, "reveal")
+      .to(".core-cover", { scale: 0, rotate: 90, opacity: 0, duration: 1.4, ease: "power3.inOut" }, "reveal+=0.3")
+      .fromTo(".reading", { opacity: 0, y: 14, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 1.3, ease: "power3.out", stagger: 0.12 }, "reveal+=0.5")
+      .fromTo(".action", { opacity: 0, y: 14, scale: 0.94, filter: "blur(8px)" }, { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 1.3, ease: "power3.out", stagger: 0.09, clearProps: "filter" }, "reveal+=0.8")
+      .fromTo(".album-link", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 1.2, ease: "power2.out" }, "reveal+=1.2");
+    // Depois que tudo assenta, o DNA continua girando bem devagar, sem tranco.
+    if (!fast) tl.to(".dna-canvas", { rotate: 360, duration: 420, ease: "none", repeat: -1 }, ">");
   }, [phase, dna]);
 
-  // Fim: a capa se recolhe e revela o núcleo; as leituras e ações entram.
-  useLayoutEffect(() => {
-    if (phase !== "done" || !dna) return;
-    canvas.current?.setProgress(1);
-    const ctx = gsap.context(() => {
-      gsap
-        .timeline({ defaults: { ease: "expo.out" } })
-        .to(".core-cover", { scale: 0, rotate: 90, opacity: 0, duration: 1.1, ease: "expo.inOut" }, 0)
-        .to(gsap.utils.toArray(".ticker"), { opacity: 0, y: -12, duration: 0.6, ease: "expo.in" }, 0)
-        .fromTo(".reading", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 1.1, stagger: 0.12 }, 0.4)
-        .from(".reading .value .ch", { opacity: 0, scale: 0.8, filter: "blur(8px)", duration: 1.1, ease: "power3.out", stagger: 0.015 }, 0.5)
-        .fromTo(".action", { opacity: 0, y: 16, clipPath: "inset(0 50% 0 50% round 999px)" }, { opacity: 1, y: 0, clipPath: "inset(0 0% 0 0% round 999px)", duration: 1.1, stagger: 0.08, clearProps: "clipPath" }, 0.7);
-      if (!reducedMotion()) gsap.to(".dna-canvas", { rotate: 360, duration: 420, ease: "none", repeat: -1, delay: 1 });
-    }, root);
-    return () => ctx.revert();
-  }, [phase, dna]);
+  useEffect(
+    () => () => {
+      flow.current?.kill();
+    },
+    [],
+  );
 
   const leave = (then: () => void) => {
     if (leaving.current) return;
     leaving.current = true;
+    flow.current?.kill();
     preview.stop(0.9);
     gsap
       .timeline({ defaults: { ease: "expo.in" }, onComplete: then })
@@ -263,8 +265,8 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
       <header className="stage-head">
         <SplitText as="h1" className="stage-title" text={song.title} />
         <p className="stage-artist">{song.artist}</p>
-        {phase === "done" && !album && song.albumId && onAlbum && (
-          <button type="button" className="link album-link" onClick={() => leave(() => onAlbum(song.albumId!))}>
+        {!album && song.albumId && onAlbum && (
+          <button type="button" className="link album-link" onClick={() => leave(() => onAlbum(song.albumId!))} disabled={phase !== "done"} tabIndex={phase === "done" ? 0 : -1}>
             DNA do álbum
           </button>
         )}
@@ -283,8 +285,8 @@ export function DnaStage({ song, album, origin, auto, onBack, onAlbum }: StagePr
             <IconSpark /> Revelar
           </button>
         )}
-        {(phase === "listening" || phase === "forming") && (
-          <p className="ticker">
+        {(phase === "listening" || phase === "forming" || phase === "done") && (
+          <p className="ticker" aria-hidden={phase === "done"}>
             <span ref={kindRef} className="tick-kind">
               {phase === "listening" ? "ouvindo" : ""}
             </span>
