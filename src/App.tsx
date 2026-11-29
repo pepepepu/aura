@@ -1,10 +1,16 @@
-import AppRoutes from "./routes/AppRoutes"
+import { Navigate, Route, Routes } from "react-router-dom";
+import Aura from "./pages/Aura";
+import Legal from "./pages/Legal";
 
-function App() {
-
+export default function App() {
   return (
-    <AppRoutes />
-  )
+    <Routes>
+      <Route path="/" element={<Aura />} />
+      <Route path="/dna/:id" element={<Aura />} />
+      <Route path="/privacidade" element={<Legal />} />
+      <Route path="/privacy-policy" element={<Navigate to="/privacidade" replace />} />
+      <Route path="/terms-and-conditions" element={<Navigate to="/privacidade" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 }
-
-export default App

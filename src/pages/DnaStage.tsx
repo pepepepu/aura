@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { gsap } from "gsap";
+import type { Song } from "../core/song";
+import { atmosphere, formatDuration, type Dna } from "../core/dna";
+import { sectionAt } from "../core/lyrics";
+import { coverAt, forgeDna, loadPalette } from "../services/music";
+import { preview } from "../services/preview";
+import { canRecordVideo, fileBase, posterImage, shareFile, shareLink, storyImage, storyVideo } from "../services/share";
+import { irisTo, reducedMotion } from "../ui/atmosphere";
+import { DnaCanvas, type DnaCanvasHandle } from "../ui/DnaCanvas";
+import { SplitText } from "../ui/SplitText";
+import { IconBack, IconImage, IconLink, IconPoster, IconSound, IconSpark, IconVideo } from "../ui/Icons";
+import type { Origin } from "./Search";
+
+type Phase = "arrive" | "ready" | "listening" | "forming" | "done";
+type Action = "story" | "image" | "poster" | "link";
+
+const LABELS: Record<Action, string> = { story: "Story", image: "Imagem", poster: "Pôster", link: "Link" };
+
+export function DnaStage({ song, origin, auto, onBack }: { song: Song; origin?: Origin; auto: boolean; onBack: () => void }) {
+  const root = useRef<HTMLElement>(null);
+  const canvas = useRef<DnaCanvasHandle>(null);
+  const kindRef = useRef<HTMLSpanElement>(null);
+  const timeRef = useRef<HTMLSpanElement>(null);
+  const [phase, setPhase] = useState<Phase>("arrive");
+  const [dna, setDna] = useState<Dna | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [labels, setLabels] = useState<Record<Action, string>>(LABELS);
+  const leaving = useRef(false);
+  const started = useRef(false);
+
+  // Chegada: a capa voa do resultado até o centro e a cor da música toma a tela.
+  useLayoutEffect(() => {
+    let alive = true;
+    const ctx = gsap.context(() => {
+      gsap.set(".stage-head, .stage-panel, .stage-bar", { autoAlpha: 0 });
+      const cover = root.current!.querySelector<HTMLElement>(".core-cover")!;
+      const box = cover.getBoundingClientRect();
+      const fast = reducedMotion();
+      if (origin && box.width) {
+        gsap.fromTo(
+          cover,
+          {
+            x: origin.x - (box.left + box.width / 2),
+            y: origin.y - (box.top + box.height / 2),
+            scale: origin.size / box.width,
+          },
+          { x: 0, y: 0, scale: 1, duration: fast ? 0.01 : 1.5, ease: "expo.inOut" },
+        );
+      } else {
+        gsap.from(cover, { scale: 0, rotate: -120, opacity: 0, duration: 1.6, ease: "expo.out" });
+      }
+    }, root);
+
+    loadPalette(song).then(async (palette) => {
+      if (!alive) return;
+      await irisTo(atmosphere(palette), origin, 1.35);
+      if (!alive) return;
+      ctx.add(() => {
+        gsap
+          .timeline({ defaults: { ease: "expo.out" } })
+          .set(".stage-head, .stage-panel, .stage-bar", { autoAlpha: 1 })
+          .from(".stage-title .ch", { yPercent: 110, opacity: 0, filter: "blur(10px)", duration: 1.3, stagger: 0.025 })
+          .from(".stage-artist", { opacity: 0, y: 10, duration: 1 }, "-=1")
+          .from(".stage-bar > *", { opacity: 0, scale: 0.6, duration: 0.8, stagger: 0.08 }, "-=0.9")
+          .from(gsap.utils.toArray(".stage-panel .reveal"), { opacity: 0, y: 14, duration: 0.9 }, "-=0.8");
+      });
+      setPhase((p) => (p === "arrive" ? "ready" : p));
+    });
+
+    return () => {
+      alive = false;
+      ctx.revert();
+    };
+  }, [song, origin]);
+
+  useEffect(() => () => preview.stop(0.6), []);
+
+  const start = useCallback(async () => {
+    if (started.current) return;
+    started.current = true;
+    preview.play(song.previewUrl);
+    setPhase("listening");
+    const minimum = new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : 1400));
+    const [result] = await Promise.all([forgeDna(song), minimum]);
+    if (leaving.current) return;
+    setDna(result);
+    setPhase("forming");
+  }, [song]);
+
+  useEffect(() => {
+    if (phase === "ready" && auto) start();
+  }, [phase, auto, start]);
+
+  // "Ouvindo": anel girando ao redor da capa.
+  useLayoutEffect(() => {
+    if (phase !== "listening") return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(".listen-ring", { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.9, ease: "expo.out" });
+      gsap.to(".listen-ring", { rotate: 360, duration: 3.2, ease: "none", repeat: -1 });
+      gsap.to(".core-cover", { scale: 1.06, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: -1 });
+      gsap.fromTo(gsap.utils.toArray(".ticker"), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" });
+    }, root);
+    return () => ctx.revert();
+  }, [phase]);
+
+  // Formação: os anéis nascem do centro para fora, no ritmo da prévia.
+  useLayoutEffect(() => {
+    if (phase !== "forming" || !dna) return;
+    const fast = reducedMotion();
+    const state = { p: 0 };
+    let lastKind = "";
+    const ctx = gsap.context(() => {
+      gsap
+        .timeline({ onComplete: () => setPhase("done") })
+        .set(".ticker", { opacity: 1 })
+        .to(".listen-ring", { opacity: 0, scale: 1.6, duration: 0.8, ease: "expo.out" }, 0)
+        .fromTo(".dna-canvas", { rotate: -40, scale: 0.86 }, { rotate: 0, scale: 1, duration: fast ? 0.01 : 8.2, ease: "power3.out" }, 0)
+        .to(
+          state,
+          {
+            p: 1,
+            duration: fast ? 0.01 : 7.6,
+            ease: "power1.inOut",
+            onUpdate: () => {
+              canvas.current?.setProgress(state.p);
+              const t = state.p * dna.duration;
+              const kind = sectionAt(dna.sections, t).kind;
+              if (timeRef.current) timeRef.current.textContent = formatDuration(t);
+              if (kind !== lastKind && kindRef.current) {
+                lastKind = kind;
+                const el = kindRef.current;
+                gsap.fromTo(el, { yPercent: 60, opacity: 0, filter: "blur(6px)" }, { yPercent: 0, opacity: 1, filter: "blur(0px)", duration: 0.6, ease: "expo.out", overwrite: true });
+                el.textContent = kind;
+              }
+            },
+          },
+          0.2,
+        );
+    }, root);
+    return () => ctx.revert();
+  }, [phase, dna]);
+
+  // Fim: a capa se recolhe e revela o núcleo; as leituras e ações entram.
+  useLayoutEffect(() => {
+    if (phase !== "done" || !dna) return;
+    canvas.current?.setProgress(1);
+    const ctx = gsap.context(() => {
+      gsap
+        .timeline({ defaults: { ease: "expo.out" } })
+        .to(".core-cover", { scale: 0, rotate: 90, opacity: 0, duration: 1.1, ease: "expo.inOut" }, 0)
+        .to(gsap.utils.toArray(".ticker"), { opacity: 0, y: -12, duration: 0.6, ease: "expo.in" }, 0)
+        .fromTo(".reading", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 1.1, stagger: 0.12 }, 0.4)
+        .from(".reading .value .ch", { opacity: 0, yPercent: 80, filter: "blur(6px)", duration: 0.9, stagger: 0.012 }, 0.5)
+        .fromTo(".action", { opacity: 0, y: 16, clipPath: "inset(0 50% 0 50% round 999px)" }, { opacity: 1, y: 0, clipPath: "inset(0 0% 0 0% round 999px)", duration: 1.1, stagger: 0.08, clearProps: "clipPath" }, 0.7);
+      if (!reducedMotion()) gsap.to(".dna-canvas", { rotate: 360, duration: 420, ease: "none", repeat: -1, delay: 1 });
+    }, root);
+    return () => ctx.revert();
+  }, [phase, dna]);
+
+  const back = () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    preview.stop(0.9);
+    gsap
+      .timeline({ defaults: { ease: "expo.in" }, onComplete: onBack })
+      .to(".dna-box", { scale: 0.6, rotate: -60, opacity: 0, filter: "blur(12px)", duration: 0.9 }, 0)
+      .to(".stage-title .ch", { yPercent: -110, opacity: 0, duration: 0.6, stagger: { each: 0.015, from: "end" } }, 0)
+      .to(".stage-artist, .stage-panel, .stage-bar", { opacity: 0, y: -12, duration: 0.6 }, 0.05);
+  };
+
+  const act = async (action: Action) => {
+    if (!dna) return;
+    const set = (text: string) => setLabels((l) => ({ ...l, [action]: text }));
+    const reset = () => setTimeout(() => set(LABELS[action]), 2200);
+    try {
+      if (action === "story") {
+        if (canRecordVideo()) {
+          set("gravando 0%");
+          const { blob, ext } = await storyVideo(dna, (p) => set(`gravando ${Math.round(p * 100)}%`));
+          set((await shareFile(blob, `${fileBase(dna)}.${ext}`, dna.song.title)) === "shared" ? "pronto" : "baixado");
+        } else {
+          const blob = await storyImage(dna);
+          set((await shareFile(blob, `${fileBase(dna)}-story.png`, dna.song.title)) === "shared" ? "pronto" : "baixado");
+        }
+      } else if (action === "image") {
+        set("…");
+        const blob = await storyImage(dna);
+        set((await shareFile(blob, `${fileBase(dna)}-story.png`, dna.song.title)) === "shared" ? "pronto" : "baixada");
+      } else if (action === "poster") {
+        set("…");
+        const blob = await posterImage(dna);
+        set((await shareFile(blob, `${fileBase(dna)}-poster.png`, dna.song.title)) === "shared" ? "pronto" : "baixado");
+      } else {
+        set((await shareLink(dna)) === "copied" ? "copiado" : "pronto");
+      }
+    } catch (error) {
+      console.error(error);
+      set("falhou");
+    }
+    reset();
+  };
+
+  const toggleSound = () => setMuted(preview.toggleMute());
+  const icons: Record<Action, ReactNode> = { story: <IconVideo />, image: <IconImage />, poster: <IconPoster />, link: <IconLink /> };
+  const readings = dna?.readings ?? [
+    { label: "Tom", value: "" },
+    { label: "Luz", value: "" },
+    { label: "Textura", value: "" },
+    { label: "Forma", value: "" },
+  ];
+
+  return (
+    <main ref={root} className={`screen stage phase-${phase}`}>
+      <nav className="stage-bar">
+        <button type="button" className="pill icon-only" onClick={back} aria-label="Nova busca">
+          <IconBack />
+        </button>
+        {(phase === "listening" || phase === "forming" || phase === "done") && song.previewUrl && (
+          <button type="button" className="pill icon-only" onClick={toggleSound} aria-label={muted ? "Ligar som" : "Desligar som"}>
+            <IconSound muted={muted} />
+          </button>
+        )}
+      </nav>
+
+      <header className="stage-head">
+        <SplitText as="h1" className="stage-title" text={song.title} />
+        <p className="stage-artist">{song.artist}</p>
+      </header>
+
+      <DnaCanvas ref={canvas} dna={dna} className="stage-art">
+        <img className="core-cover" src={coverAt(song.cover, 300)} alt="" draggable={false} />
+        <svg className="listen-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" pathLength={100} strokeDasharray="22 6 3 6 40 6 3 14" />
+        </svg>
+      </DnaCanvas>
+
+      <section className="stage-panel" aria-live="polite">
+        {phase === "ready" && !auto && (
+          <button type="button" className="pill reveal start" onClick={start}>
+            <IconSpark /> Revelar
+          </button>
+        )}
+        {(phase === "listening" || phase === "forming") && (
+          <p className="ticker">
+            <span ref={kindRef} className="tick-kind">
+              {phase === "listening" ? "ouvindo" : ""}
+            </span>
+            <span className="tick-time">
+              <span ref={timeRef}>0:00</span>
+              {dna ? ` / ${formatDuration(dna.duration)}` : ""}
+            </span>
+          </p>
+        )}
+        <dl className="readings">
+          {readings.map((r) => (
+            <div className="reading" key={r.label}>
+              <dt>{r.label}</dt>
+              <dd className="value">{r.value ? <SplitText text={r.value} /> : " "}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="actions">
+          {(Object.keys(LABELS) as Action[]).map((action) => (
+            <button key={action} type="button" className="pill action" onClick={() => act(action)} disabled={phase !== "done"}>
+              {icons[action]}
+              <span>{labels[action]}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </main>
+  );
+}

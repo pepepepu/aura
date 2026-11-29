@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mapItunesTrack, parseIds } from "../api/songs";
 import { isAllowedCoverUrl } from "../api/cover";
+import { pickRecord, toPayload } from "../api/lyrics";
 
 describe("api/songs", () => {
   it("converte uma faixa do iTunes", () => {
@@ -14,6 +15,7 @@ describe("api/songs", () => {
       artworkUrl100: "https://is1-ssl.mzstatic.com/image/thumb/Music/x/100x100bb.jpg",
       primaryGenreName: "MPB",
       previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
+      trackTimeMillis: 250440,
     });
     expect(song).toEqual({
       id: "1440857781",
@@ -23,6 +25,7 @@ describe("api/songs", () => {
       cover: "https://is1-ssl.mzstatic.com/image/thumb/Music/x/600x600bb.jpg",
       genre: "MPB",
       previewUrl: "https://audio-ssl.itunes.apple.com/preview.m4a",
+      durationMs: 250440,
     });
   });
 
@@ -42,5 +45,29 @@ describe("api/cover", () => {
     expect(isAllowedCoverUrl("https://evil.com/mzstatic.com.jpg")).toBe(false);
     expect(isAllowedCoverUrl("https://mzstatic.com.evil.com/a.jpg")).toBe(false);
     expect(isAllowedCoverUrl("não é url")).toBe(false);
+  });
+});
+
+describe("api/lyrics", () => {
+  const synced = "[00:10.00] a\n[00:12.00] b";
+  it("prefere letra sincronizada com duração próxima", () => {
+    const record = pickRecord(
+      [
+        { id: 1, duration: 300, syncedLyrics: synced },
+        { id: 2, duration: 251, syncedLyrics: null },
+        { id: 3, duration: 250, syncedLyrics: synced },
+      ],
+      251,
+    );
+    expect(record?.id).toBe(3);
+  });
+
+  it("descarta durações muito diferentes", () => {
+    expect(pickRecord([{ id: 1, duration: 200, syncedLyrics: synced }], 251)).toBeNull();
+  });
+
+  it("monta a resposta enxuta", () => {
+    expect(toPayload(null)).toEqual({ found: false, instrumental: false, duration: null, synced: null });
+    expect(toPayload({ duration: 250, syncedLyrics: synced })).toEqual({ found: true, instrumental: false, duration: 250, synced });
   });
 });

@@ -1,6 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import svgr from "vite-plugin-svgr";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Handler = (req: unknown, res: unknown) => Promise<unknown> | unknown;
@@ -52,5 +51,5 @@ function apiDevServer(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), svgr(), apiDevServer()],
+  plugins: [react(), apiDevServer()],
 });

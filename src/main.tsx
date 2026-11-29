@@ -1,17 +1,18 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { MotionConfig } from "motion/react";
 import App from "./App.tsx";
-import "./styles/reset.css";
+import { gsap } from "gsap";
+import { initAtmosphere } from "./ui/atmosphere";
+import "./styles/aura.css";
+
+gsap.config({ nullTargetWarn: false });
+initAtmosphere();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    {/* Quem pede menos movimento no sistema recebe transições sem deslocamento. */}
-    <MotionConfig reducedMotion="user">
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </MotionConfig>
-  </React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
 );

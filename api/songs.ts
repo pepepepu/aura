@@ -18,6 +18,7 @@ export interface Song {
   cover: string;
   genre: string;
   previewUrl: string | null;
+  durationMs: number;
 }
 
 export interface ItunesTrack {
@@ -30,6 +31,7 @@ export interface ItunesTrack {
   artworkUrl100?: string;
   primaryGenreName?: string;
   previewUrl?: string;
+  trackTimeMillis?: number;
 }
 
 const ITUNES_BASE = "https://itunes.apple.com";
@@ -49,6 +51,7 @@ export function mapItunesTrack(track: ItunesTrack): Song | null {
     cover: (track.artworkUrl100 ?? "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
     genre: track.primaryGenreName ?? "",
     previewUrl: track.previewUrl ?? null,
+    durationMs: track.trackTimeMillis ?? 0,
   };
 }
 

@@ -1,79 +1,57 @@
-# ✨ Aura ✨
+# aura · o DNA da música
 
-<p align="center">
-<img src="./src/assets/images/aura-cover.png" alt="Capa do Projeto Aura" width="100%"/>
-</p>
-
-> _"Sintonize sua alma com a melodia do seu eu. Qual é a cor da sua aura?"_
+> Busque uma música e veja o DNA dela.
 
 [![CI](https://github.com/pepepepu/aura/actions/workflows/ci.yml/badge.svg)](https://github.com/pepepepu/aura/actions/workflows/ci.yml)
 
-**✨ Experimente agora: [musical-aura.vercel.app](https://musical-aura.vercel.app)** (sem conta, sem login)
+**Experimente: [musical-aura.vercel.app](https://musical-aura.vercel.app)** (sem conta, sem login)
 
-## 🔮 O que é o Aura?
+## O que é
 
-A música que te habita não pede apenas para ser ouvida. Ela sussurra, arrepia, pulsa nas veias. Mas... e se você pudesse encará-la? Ver a cor da sua própria melancolia, a forma da sua euforia?
+Visualizadores de música costumam pular junto com a batida. O Aura faz outra coisa: escuta a música inteira de uma vez e devolve uma imagem parada, única, que mostra o que ela **é**. Como uma impressão digital, ou um corte de tronco de árvore.
 
-**Aura** lê a alma visual de cada canção na sua capa. As cores mais vibrantes são extraídas e libertadas, e viram a energia que você sente.
+- **Do centro para fora** está o tempo, do primeiro ao último segundo.
+- **A volta de cada anel** é a harmonia, no ciclo de quintas.
+- **A espessura** é a intensidade; **o tremor** é a textura e a dinâmica.
+- **Linhas finas** marcam onde a música muda de parte (intro, verso, refrão, ponte).
+- **As cores** vêm do tom (a cromestesia de Scriabin), de cada trecho e da capa.
 
-## 🎶 O que você pode fazer?
+A mesma música gera sempre o mesmo desenho. Ele pode virar um vídeo vertical para o story (sem o áudio; a música entra pelo adesivo do Instagram), uma imagem 9:16, um pôster 4:5 em alta resolução ou um link (`/dna/<id>`).
 
-### 💞 Compatibilidade musical
-
-Escolha 5 músicas que são a sua cara e mande o convite para alguém. Quando a outra pessoa escolher as dela, o Aura revela:
-
-- a **nota de compatibilidade** de vocês e o que ela diz sobre a dupla;
-- a **aura de cada um** e a **aura de vocês juntos**, misturando as cores;
-- **o ponto de encontro**: as duas músicas, uma de cada pessoa, que vibram na mesma cor;
-- os **gêneros e artistas** que vocês dividem.
-
-Tudo vive no link. Não existe conta, login nem banco de dados.
-
-### 🔮 Tarot do dia
-
-Os 22 Arcanos Maiores se embaralham para você todos os dias. A carta que surge traz uma cor, um significado e uma música para guiar a sua energia, com um trecho para ouvir na hora.
-
-## 🧠 Como funciona
+## Como funciona
 
 ```
-Capa do álbum ──► canvas ──► paleta de cores (algoritmo próprio, contraste WCAG)
-                                   │
-5 músicas de cada pessoa ──────────┤
-                                   ▼
-                 distância perceptual entre as paletas (CIELAB, ΔE)
-               + gêneros em comum + artistas e músicas em comum
-                                   │
-                                   ▼
-                      nota de 40 a 99, aura misturada,
-                    par de músicas com as cores mais próximas
+busca (iTunes Search API) ──► prévia de 30 s ──► análise no navegador
+                                                  volume, brilho, textura,
+                                                  croma das 12 notas, tom e modo
+letra sincronizada (LRCLIB) ──► forma da música inteira
+                                intro, versos, refrões (linhas que se repetem),
+                                trechos instrumentais, final
+capa ──► paleta (fundo + cores vivas) ──► cor do texto sempre com contraste AA
+                         │
+                         ▼
+              DNA determinístico (src/core/dna.ts)
+              ► canvas na tela, story, vídeo e pôster
 ```
 
-- **Motor puro e testado.** A lógica fica em `src/core` (cores, compatibilidade, links, tarot), sem depender de React, e é coberta por testes com Vitest.
-- **Funções serverless como fronteira.** `api/songs.ts` consulta o catálogo (iTunes Search API) e `api/cover.ts` repassa as capas pelo nosso domínio, para o canvas conseguir ler os pixels. Trocar de provedor de músicas mexe em um arquivo só.
-- **Estado na URL.** O convite e o resultado são links (`/compatibilidade?na=Ana&a=…&nb=Bia&b=…`), então qualquer resultado pode ser compartilhado e reaberto.
+- **Motor puro e testado.** Análise de áudio (FFT própria), tom (Krumhansl-Schmuckler), forma pela letra, paleta, contraste e o DNA ficam em `src/core`, sem React, cobertos por testes com Vitest.
+- **Nada de contas.** O Aura começou integrado ao Last.fm e ao Spotify. Quando a API do Last.fm passou a exigir assinatura (dezembro de 2026) e o Spotify limitou apps em modo de desenvolvimento, o projeto foi refeito para não depender de plataforma nenhuma.
+- **Funções serverless como fronteira.** `api/songs.ts` (catálogo), `api/lyrics.ts` (letras, com cache) e `api/cover.ts` (capas pelo nosso domínio, para o canvas ler as cores).
+- **Sem rolagem.** Toda tela se ajusta à altura e à largura disponíveis; no desktop, o conteúdo fica em linha.
 
-> 📜 O Aura começou integrado ao Last.fm. Quando a API do Last.fm passou a exigir assinatura paga (dezembro de 2026) e o Spotify limitou apps em modo de desenvolvimento a 5 usuários, o projeto foi redesenhado para não depender de conta em plataforma nenhuma.
+## Tecnologia
 
-## 🚀 Por trás da mágica
+React 19, TypeScript, Vite, GSAP, Canvas 2D, Web Audio, MediaRecorder, Vercel Functions, Vitest e GitHub Actions.
 
-- **React 19 + TypeScript** no front-end, com **Vite**.
-- **Motion** e **styled-components** para as auras em movimento.
-- **Vercel Serverless Functions** para a busca de músicas e o proxy das capas.
-- **Vitest** para os testes e **GitHub Actions** para lint, testes e build a cada push.
+## Rodando localmente
 
-## 🛠️ Quer sentir essa energia de perto?
-
-Não precisa de nenhuma chave de API.
+Não precisa de chave de API.
 
 ```bash
 git clone https://github.com/pepepepu/aura.git
 cd aura
 npm install
-
-# Front-end + funções de /api em http://localhost:5173
-npm run dev
-
-# Testes
+npm run dev   # front-end + funções de /api em http://localhost:5173
 npm test
 ```
 
@@ -90,5 +68,3 @@ Criado pela alma de **Pedro Paulo (PP)**. Desenvolvedor, um ser musical e catali
 ---
 
 Se essa vibração ressoou em você, deixe um rastro de luz com sua estrela ⭐. Compartilhe essa sintonia com outras almas musicais e vamos, juntos, manifestar o espectro visível do som.
-
----

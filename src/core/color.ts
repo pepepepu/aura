@@ -94,3 +94,77 @@ export function lightenForInk(hex: string, minLuminance = 0.45): string {
   }
   return color;
 }
+
+/** Contraste WCAG entre duas cores, de 1 (iguais) a 21 (preto e branco). */
+export function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+export interface HSL {
+  h: number; // 0..360
+  s: number; // 0..1
+  l: number; // 0..1
+}
+
+export function hexToHsl(hex: string): HSL {
+  const { r, g, b } = hexToRgb(hex);
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = (max + min) / 2;
+  if (max === min) return { h: 0, s: 0, l };
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h: number;
+  if (max === rn) h = (gn - bn) / d + (gn < bn ? 6 : 0);
+  else if (max === gn) h = (bn - rn) / d + 2;
+  else h = (rn - gn) / d + 4;
+  return { h: h * 60, s, l };
+}
+
+export function hslToHex({ h, s, l }: HSL): string {
+  const hue = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] =
+    hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+  return rgbToHex({ r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 });
+}
+
+/**
+ * Leva uma cor para mais claro ou mais escuro, mantendo o matiz,
+ * até atingir o contraste pedido com o fundo. Devolve uma cor de verdade
+ * (com o mesmo tom), não um preto ou branco genérico.
+ */
+export function pushToContrast(color: string, background: string, target = 4.5): string {
+  if (contrastRatio(color, background) >= target) return color;
+  const hsl = hexToHsl(color);
+  const goLighter = relativeLuminance(background) < 0.18;
+  let best = color;
+  for (let step = 1; step <= 40; step++) {
+    const l = goLighter ? hsl.l + ((1 - hsl.l) * step) / 40 : hsl.l - (hsl.l * step) / 40;
+    // Perto dos extremos a saturação cai naturalmente; mantemos um pouco de cor.
+    const candidate = hslToHex({ h: hsl.h, s: Math.min(1, hsl.s * 1.05), l });
+    best = candidate;
+    if (contrastRatio(candidate, background) >= target) return candidate;
+  }
+  return best;
+}
+
+/**
+ * Cor de texto dinâmica: entre as cores candidatas (paleta da música),
+ * escolhe a de maior contraste com o fundo e ajusta a luz dela até ficar
+ * legível. O texto continua colorido, sem sombras nem contornos.
+ */
+export function inkFor(background: string, candidates: string[], target = 4.5): string {
+  const pool = candidates.length ? candidates : [readableTextColor(background)];
+  const scored = pool
+    .map((c) => ({ c, score: contrastRatio(c, background) + hexToHsl(c).s * 1.5 }))
+    .sort((a, b) => b.score - a.score);
+  return pushToContrast(scored[0].c, background, target);
+}
