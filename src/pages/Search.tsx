@@ -56,7 +56,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
           .from(".search-form", { clipPath: "inset(0 100% 0 0)", duration: 1.2, ease: "expo.inOut" }, "-=1.0")
           .from(".search-form svg", { rotate: -120, scale: 0, duration: 1 }, "-=0.6")
           .from(".chip", { y: 16, opacity: 0, filter: "blur(6px)", duration: 0.9, stagger: 0.07 }, "-=0.7")
-          .from(".search-foot", { opacity: 0, duration: 1 }, "-=0.6");
+          .fromTo(".search-foot", { opacity: 0 }, { opacity: 1, duration: 1 }, "-=0.6");
       });
     });
     return () => {
