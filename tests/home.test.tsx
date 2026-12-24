@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseRitualIds, type AuraField } from "../src/core/aura";
 import { paintAura, prepareAura } from "../src/core/auraRender";
@@ -9,10 +9,8 @@ import { HOME_FIELD, homeFieldFor } from "../src/core/home";
 import { HOME_COLORS } from "../src/core/homeColors";
 import { paletteFromPixels, type Palette } from "../src/core/palette";
 import type { Song } from "../src/core/song";
-import Aura from "../src/pages/Aura";
 import { Search } from "../src/pages/Search";
 import { createHomeStore, isSearching, ritualPath, type HomeStore } from "../src/services/home";
-import { HOME } from "../src/ui/atmosphere";
 
 const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
 
@@ -50,18 +48,9 @@ const settle = () => vi.advanceTimersByTimeAsync(400);
 const render = () =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <Search store={store} onPick={() => undefined} onReveal={() => undefined} />
+      <Search store={store} onPick={() => undefined} />
     </MemoryRouter>,
   );
-const renderRoute = (path: string) =>
-  renderToStaticMarkup(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/ritual/:ritualIds" element={<Aura />} />
-      </Routes>
-    </MemoryRouter>,
-  );
-
 describe("busca", () => {
   it("espera a digitação e guarda os resultados", async () => {
     store.setQuery("tri");
@@ -226,21 +215,12 @@ describe("ritual", () => {
     await settle();
     expect(store.getState().field).toBe(altar);
   });
-
-  it("abre o destino do ritual e trata endereços inválidos", () => {
-    expect(renderRoute("/ritual/11-12-13")).toContain("Seu ritual está guardado");
-    for (const path of ["/ritual/11-12", "/ritual/11-11-12", "/ritual/abc"]) {
-      const markup = renderRoute(path);
-      expect(markup).toContain("Esse ritual não existe");
-      expect(markup).toContain('href="/"');
-    }
-  });
 });
 
 describe("cores e contraste", () => {
   it("têm uma única fonte", () => {
-    expect(HOME).toEqual({ background: HOME_COLORS.surface, ink: HOME_FIELD.ink });
-    expect(css).not.toMatch(/--(bg|ink|ink-soft|hairline|focus-ring):/);
+    expect(HOME_FIELD.surface).toBe(HOME_COLORS.surface);
+    expect(css).not.toMatch(/--(bg|ink|ink-soft|hairline|focus-ring|shade|glow):/);
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     expect(html).toContain("__HOME_SURFACE__");
     expect(html).not.toMatch(/#[0-9a-f]{6}/i);
@@ -268,11 +248,22 @@ describe("cores e contraste", () => {
   });
 
   it("não usam caixas, vidro, cantos arredondados nem brilhos", () => {
-    const home = css.slice(css.indexOf(".home {"), css.indexOf(".stage {"));
+    const home = css.slice(css.indexOf(".sky {"));
     expect(home).not.toMatch(/backdrop-filter|box-shadow|drop-shadow|radial-gradient/);
     expect(home.match(/border-radius: [^;]+/g)).toEqual(["border-radius: 0"]);
     expect(home).not.toMatch(/#[0-9a-f]{6}/i);
-    for (const name of ["mode-option", "suggestion", "song", "slot-remove", "reveal-button", "home-clear"]) expect(home).toMatch(new RegExp(`\\n\\.${name} \\{[^}]*background: none`));
+    for (const name of ["mode-option", "suggestion", "song", "slot-remove", "reveal-button", "home-clear", "text-button", "track-listen"]) expect(home).toMatch(new RegExp(`\\n\\.${name} \\{[^}]*background: none`));
+  });
+});
+
+describe("capas", () => {
+  it("recebem duotone pelas cores da aura, sem perder a imagem original", async () => {
+    store.setQuery("aura");
+    await settle();
+    expect(render()).toMatch(/<span class="cover song-cover"><img src="https:[^"]+200x200bb.jpg"/);
+    expect(css).toMatch(/\.cover \{[^}]*background: var\(--glow\)/);
+    expect(css).toMatch(/\.cover::after \{[^}]*background: var\(--shade\);\s*mix-blend-mode: screen/);
+    expect(css).toMatch(/\.cover img \{[^}]*mix-blend-mode: multiply;\s*filter: grayscale\(1\)/);
   });
 });
 
@@ -314,9 +305,9 @@ describe("acessibilidade", () => {
 
   it("garante foco visível, áreas de toque e texto sem zoom", () => {
     expect(css).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--ink\)/);
-    expect(css).toMatch(/\.home :focus-visible \{\s*outline: 2px solid var\(--focus-ring\)/);
+    expect(css).toMatch(/\.page :focus-visible \{\s*outline: 2px solid var\(--focus-ring\)/);
     expect(css).toMatch(/\.home-form input \{[^}]*font-size: max\(16px, 1em\)/);
-    for (const name of ["mode-option", "suggestion", "reveal-button", "song"]) {
+    for (const name of ["mode-option", "suggestion", "reveal-button", "song", "text-button", "home-foot a"]) {
       const height = Number(new RegExp(`\\n\\.${name} \\{[^}]*min-height: (\\d+)px`).exec(css)?.[1]);
       expect(height).toBeGreaterThanOrEqual(44);
     }
@@ -327,13 +318,13 @@ describe("acessibilidade", () => {
 
   it("respeita movimento reduzido", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.home,\s*\.home \*,\s*\.home \*::before,\s*\.home \*::after \{\s*animation: none !important;\s*transition: none !important;/);
+    expect(reduced).toMatch(/\.page \*,\s*\.page \*::before,\s*\.page \*::after \{\s*animation: none !important;\s*transition: none !important;/);
   });
 
   it("faz a entrada curta só na primeira visita", () => {
     expect(render()).toContain('data-arrival="enter"');
     store.visit.entered = true;
-    expect(render()).toContain('data-arrival="return"');
+    expect(render()).toContain('data-arrival="settled"');
     const duration = Number(/home-rise ([\d.]+)s/.exec(css)?.[1]);
     expect(duration).toBeLessThanOrEqual(0.6);
   });

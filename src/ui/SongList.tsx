@@ -1,6 +1,6 @@
 import type { Song } from "../core/song";
 import { SLOT_NAMES } from "../services/home";
-import { coverAt } from "../services/music";
+import { Cover } from "./Cover";
 
 interface SongListProps {
   songs: Song[];
@@ -16,7 +16,7 @@ export function SongList({ songs, slots, onPick }: SongListProps) {
         return (
           <li key={song.id} data-item="">
             <button type="button" className="song" data-song={song.id} data-chosen={slot >= 0 || undefined} onClick={(event) => onPick(song, event.currentTarget)}>
-              {song.cover ? <img className="song-cover" src={coverAt(song.cover, 200)} alt="" width={60} height={60} draggable={false} /> : <span className="song-cover" />}
+              <Cover className="song-cover" cover={song.cover} size={200} />
               <span className="song-text">
                 <span className="song-title">{song.title}</span>
                 <span className="song-artist">{song.artist}</span>

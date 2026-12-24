@@ -72,7 +72,7 @@ describe("morphing da malha", () => {
       previous = current;
     }
     expect(steps).toBeGreaterThan(6);
-    expect(morph.tint()).toEqual({ surface: ONE.surface, ink: ONE.ink, inkSoft: ONE.inkSoft, hairline: ONE.hairline, focusRing: ONE.focusRing });
+    expect(morph.tint()).toEqual({ surface: ONE.surface, ink: ONE.ink, inkSoft: ONE.inkSoft, hairline: ONE.hairline, focusRing: ONE.focusRing, shade: ONE.shade, glow: ONE.glow });
     expect(morph.aura.radiance).toBe(1);
   });
 

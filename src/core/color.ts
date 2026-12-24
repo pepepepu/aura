@@ -31,16 +31,6 @@ export function rgbToHex({ r, g, b }: RGB): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-export function mixHex(a: string, b: string, weight = 0.5): string {
-  const ca = hexToRgb(a);
-  const cb = hexToRgb(b);
-  return rgbToHex({
-    r: ca.r + (cb.r - ca.r) * weight,
-    g: ca.g + (cb.g - ca.g) * weight,
-    b: ca.b + (cb.b - ca.b) * weight,
-  });
-}
-
 function rgbToLab({ r, g, b }: RGB): Lab {
   const lin = [r, g, b].map((v) => {
     const s = v / 255;
@@ -69,10 +59,6 @@ export function relativeLuminance(hex: string): number {
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   });
   return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-}
-
-export function readableTextColor(background: string): string {
-  return relativeLuminance(background) > 0.35 ? "#141414" : "#f5f2ea";
 }
 
 export function contrastRatio(a: string, b: string): number {
@@ -113,28 +99,6 @@ export function hslToHex({ h, s, l }: HSL): string {
   const [r, g, b] =
     hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
   return rgbToHex({ r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 });
-}
-
-export function pushToContrast(color: string, background: string, target = 4.5): string {
-  if (contrastRatio(color, background) >= target) return color;
-  const hsl = hexToHsl(color);
-  const goLighter = relativeLuminance(background) < 0.18;
-  let best = color;
-  for (let step = 1; step <= 40; step++) {
-    const l = goLighter ? hsl.l + ((1 - hsl.l) * step) / 40 : hsl.l - (hsl.l * step) / 40;
-    const candidate = hslToHex({ h: hsl.h, s: Math.min(1, hsl.s * 1.05), l });
-    best = candidate;
-    if (contrastRatio(candidate, background) >= target) return candidate;
-  }
-  return best;
-}
-
-export function inkFor(background: string, candidates: string[], target = 4.5): string {
-  const pool = candidates.length ? candidates : [readableTextColor(background)];
-  const scored = pool
-    .map((c) => ({ c, score: contrastRatio(c, background) + hexToHsl(c).s * 1.5 }))
-    .sort((a, b) => b.score - a.score);
-  return pushToContrast(scored[0].c, background, target);
 }
 
 export type Oklab = [number, number, number];

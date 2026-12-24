@@ -1,18 +1,18 @@
 import type { SoundProfile } from "./analysis";
 import { harmonize, polarityOf, type ColorSource, type Polarity } from "./chroma";
 import { colorDistance, hexToOklch, oklchToHex } from "./color";
-import type { DnaSong } from "./dna";
 import { SCRIABIN } from "./harmony";
 import { hashString, seeded } from "./hash";
 import { tintFor, type Tint } from "./ink";
 import type { Palette, Swatch } from "./palette";
+import type { SongTitle } from "./song";
 import { MIN_TRUSTED_PULSE, chromaOf, essenceOf, fuseEssences, readSymbols, relate, type Essence, type Relation, type SymbolicReading } from "./symbols";
 
 export type AuraKind = "track" | "ritual";
 export type AuraSource = "audio" | "partial" | "seed";
 
 export interface AuraTrackInput {
-  song: DnaSong;
+  song: SongTitle;
   duration: number;
   sound: SoundProfile | null;
   palette: Palette;
@@ -61,7 +61,7 @@ export interface AuraField extends AuraTokens {
 }
 
 export interface AuraTrack {
-  song: DnaSong;
+  song: SongTitle;
   duration: number;
   source: "audio" | "seed";
   frames: AuraFrame[];
@@ -168,7 +168,7 @@ function blendLights(tones: Tone[], palettes: readonly Palette[]): { lights: Aur
   const polarity = polarityOf(palettes.flatMap(({ swatches }) => swatches.map(({ hex, weight }) => ({ hex, weight }))));
   const { surface, colors } = harmonize(tones, polarity);
   const lights = tones.map(({ weight, track, origin }, i) => ({ color: colors[i], weight, track, origin }));
-  return { lights, tokens: { polarity, surface, ...tintFor([...colors, surface], colors[0]) } };
+  return { lights, tokens: { polarity, surface, ...tintFor([...colors, surface]) } };
 }
 
 function placeLayers(tones: AuraLight[], seed: number, motion: AuraMotion): AuraLayer[] {
@@ -181,7 +181,7 @@ function placeLayers(tones: AuraLight[], seed: number, motion: AuraMotion): Aura
     const reach = 0.1 + 0.26 * Math.sqrt(i / Math.max(1, tones.length - 1));
     const presence = tone.weight / heaviest;
     return {
-      key: `${tone.track}:${i}`,
+      key: `luz:${i}`,
       color: tone.color,
       weight: tone.weight / total,
       depth: round(1 - presence),
@@ -204,7 +204,7 @@ export interface CoverSource {
 export function coverLights(covers: readonly CoverSource[]): { lights: AuraLight[]; tokens: AuraTokens } {
   const groups = covers.map(({ id, palette }, i) => tonesOf(palette, essenceOf(null, palette, 1, hashString(`aura:${id}`)), i));
   return blendLights(
-    leadsOf(groups),
+    covers.length === RITUAL_SIZE ? leadsOf(groups).map((tone) => ({ ...tone, weight: 1 })) : leadsOf(groups),
     covers.map(({ palette }) => palette),
   );
 }

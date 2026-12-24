@@ -1,27 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, inkFor, pushToContrast, hexToHsl } from "../color";
+import { contrastRatio } from "../color";
 import { detectKey, keyName } from "../harmony";
 import { parseLrc, sectionsFromLyrics, fallbackSections, type LyricLine } from "../lyrics";
 import { analyzeSamples, estimatePulse } from "../analysis";
-import { buildDna, formatDuration, seeded } from "../dna";
+import { seeded } from "../hash";
 import { paletteFromPixels } from "../palette";
-import { decodeRing, encodeRing, SLOTS } from "../code";
-import { scanRing } from "../scan";
-import { buildAlbumDna } from "../album";
-
-describe("cor dinâmica do texto", () => {
-  const backgrounds = ["#101010", "#f4efe6", "#7a7a7a", "#3355aa", "#e6c200", "#8a2be2", "#ff6f61"];
-  it("sempre atinge contraste AA com o fundo", () => {
-    for (const bg of backgrounds) {
-      const ink = inkFor(bg, ["#ff8a1f", "#5aa6ff", "#2fbf5b"]);
-      expect(contrastRatio(ink, bg)).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-  it("mantém o matiz da cor original", () => {
-    const pushed = pushToContrast("#e8202a", "#2a0d0d");
-    expect(Math.abs(hexToHsl(pushed).h - hexToHsl("#e8202a").h)).toBeLessThan(8);
-  });
-});
 
 describe("harmonia", () => {
   it("reconhece Lá menor", () => {
@@ -221,36 +204,6 @@ describe("faixas de frequência", () => {
   });
 });
 
-describe("DNA", () => {
-  const input = {
-    song: { id: "1", title: "Teste", artist: "Aura" },
-    duration: 130,
-    sound: null,
-    sections: sectionsFromLyrics(parseLrc(LRC), 130),
-    hasLyrics: true,
-    palette: { dominant: "#1b2a4a", colors: ["#f2c14e", "#e86a92", "#5ad1c4", "#c3b1e1"] },
-  };
-  it("é determinístico", () => {
-    expect(JSON.stringify(buildDna(input))).toBe(JSON.stringify(buildDna(input)));
-  });
-  it("vai do centro para fora, com texto legível", () => {
-    const dna = buildDna(input);
-    expect(dna.rings.length).toBeGreaterThanOrEqual(44);
-    for (let i = 1; i < dna.rings.length; i++) expect(dna.rings[i].radius).toBeGreaterThan(dna.rings[i - 1].radius);
-    expect(dna.rings[dna.rings.length - 1].radius).toBeLessThan(1);
-    expect(contrastRatio(dna.ink, dna.background)).toBeGreaterThanOrEqual(4.5);
-    expect(dna.readings.find((r) => r.label === "Forma")?.value).toBe("3 refrões · 2:10");
-  });
-  it("informa se a leitura veio do áudio ou da semente", async () => {
-    const sound = await analyzeSamples(synth(4, 22050, [220, 330], 100), 22050);
-    expect(buildDna(input)).toMatchObject({ source: "seed", audioCoverage: 0 });
-    expect(buildDna({ ...input, sound })).toMatchObject({ source: "audio", audioCoverage: 1 });
-  });
-  it("formata duração", () => {
-    expect(formatDuration(251)).toBe("4:11");
-  });
-});
-
 describe("paleta", () => {
   it("separa fundo e cores vivas", () => {
     const pixels: number[] = [];
@@ -278,76 +231,5 @@ describe("paleta", () => {
     expect(colors).toHaveLength(4);
     expect(swatches.map((s) => s.weight)).toEqual([1, 0, 0, 0, 0]);
     expect(paletteFromPixels([]).swatches.reduce((sum, s) => sum + s.weight, 0)).toBe(1);
-  });
-});
-
-describe("código no anel", () => {
-  it("codifica e lê de volta, em qualquer rotação, direção e polaridade", () => {
-    for (const [kind, id] of [["song", "1440857781"], ["album", "1440857705"], ["song", "7"]] as const) {
-      const ring = encodeRing(kind, id).map((on) => (on ? 0.9 : 0.1));
-      expect(ring).toHaveLength(SLOTS);
-      const rotated = ring.slice(37).concat(ring.slice(0, 37));
-      expect(decodeRing(rotated)).toEqual({ kind, id });
-      expect(decodeRing([...rotated].reverse())).toEqual({ kind, id });
-      expect(decodeRing(rotated.map((v) => 1 - v))).toEqual({ kind, id });
-    }
-  });
-  it("recusa leitura com erro", () => {
-    const ring: number[] = encodeRing("song", "1440857781").map((on) => (on ? 1 : 0));
-    ring[20] = 1 - ring[20];
-    ring[21] = 1 - ring[21];
-    expect(decodeRing(ring)).toBeNull();
-  });
-});
-
-describe("leitura pela câmera", () => {
-  it("acha o código mesmo fora do centro e com o raio diferente do guia", () => {
-    const w = 320;
-    const h = 320;
-    const slots = encodeRing("song", "1440857781");
-    const cx = 166;
-    const cy = 156;
-    const R = 118;
-    const rot = 1.234;
-    const data = new Float32Array(w * h).fill(40);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const dist = Math.hypot(x - cx, y - cy);
-        if (Math.abs(dist - R) > 3) continue;
-        let a = Math.atan2(y - cy, x - cx) - rot;
-        a = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        if (slots[Math.floor((a / (Math.PI * 2)) * SLOTS)]) data[y * w + x] = 230;
-      }
-    }
-    expect(scanRing({ data, width: w, height: h }, { cx: 160, cy: 160, r: 108 })).toEqual({ kind: "song", id: "1440857781" });
-  });
-});
-
-describe("DNA de álbum", () => {
-  const input = {
-    album: { id: "99", title: "Disco", artist: "Banda" },
-    tracks: [
-      { title: "Um", duration: 200, sound: null },
-      { title: "Dois", duration: 120, sound: null },
-      { title: "Três", duration: 300, sound: null },
-    ],
-    palette: { dominant: "#1b2a4a", colors: ["#f2c14e", "#e86a92", "#5ad1c4", "#c3b1e1"] },
-  };
-  it("divide os anéis entre as faixas e marca as fronteiras", () => {
-    const dna = buildAlbumDna(input);
-    expect(dna.kind).toBe("album");
-    expect(dna.rings.length).toBeGreaterThanOrEqual(48);
-    expect(dna.rings.filter((r) => r.boundary)).toHaveLength(2);
-    expect(dna.marks?.map((m) => m.label)).toEqual(["Um", "Dois", "Três"]);
-    expect(dna.readings.find((r) => r.label === "Forma")?.value).toBe("3 faixas · 10:20");
-    expect(JSON.stringify(buildAlbumDna(input))).toBe(JSON.stringify(dna));
-  });
-  it("informa quantas faixas foram ouvidas", async () => {
-    const sound = await analyzeSamples(synth(4, 22050, [220, 330], 100), 22050);
-    const partial = { ...input, tracks: input.tracks.map((track, i) => ({ ...track, sound: i === 0 ? sound : null })) };
-    expect(buildAlbumDna(input)).toMatchObject({ source: "seed", audioCoverage: 0 });
-    const dna = buildAlbumDna(partial);
-    expect(dna.source).toBe("audio");
-    expect(dna.audioCoverage).toBeCloseTo(1 / 3, 6);
   });
 });

@@ -8,9 +8,12 @@ export interface AuraPulse {
   y: number;
 }
 
+export type AuraSound = Pick<AuraFieldModel, "frames" | "frameRate">;
+
 interface AuraFieldProps {
   field: AuraFieldModel;
   pulse?: AuraPulse | null;
+  sound?: AuraSound | null;
   getAudioTime?: () => number | null;
   onTint?: (tint: AuraTint, settled: boolean) => void;
   className?: string;
@@ -19,6 +22,7 @@ interface AuraFieldProps {
 interface Engine {
   show(field: AuraFieldModel): void;
   pulse(origin: AuraPulse, force: number): void;
+  listen(sound: AuraSound): void;
   dispose(): void;
 }
 
@@ -129,9 +133,11 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
 
   return {
     pulse,
+    listen(sound) {
+      sample = createAudioSampler(sound);
+    },
     show(field) {
       if (shown === field) return;
-      sample = createAudioSampler(field);
       const heardTracks = new Set(shown.layers.filter((layer) => layer.origin === "cover").map((layer) => layer.track));
       const spark = field.layers.find((layer) => layer.origin === "cover" && !heardTracks.has(layer.track));
       shown = field;
@@ -151,7 +157,7 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
   };
 }
 
-export function AuraField({ field, pulse, getAudioTime, onTint, className }: AuraFieldProps) {
+export function AuraField({ field, pulse, sound, getAudioTime, onTint, className }: AuraFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const fieldRef = useRef(field);
@@ -170,6 +176,10 @@ export function AuraField({ field, pulse, getAudioTime, onTint, className }: Aur
     fieldRef.current = field;
     engineRef.current?.show(field);
   }, [field]);
+
+  useEffect(() => {
+    engineRef.current?.listen(sound ?? field);
+  }, [sound, field]);
 
   useEffect(() => {
     if (pulse) engineRef.current?.pulse(pulse, 1.3);

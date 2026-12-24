@@ -259,14 +259,74 @@ describe("troca e limpeza", () => {
     expect(player.state).toBe("idle");
   });
 
-  it("silencia e volta, recomeçando com som a cada faixa", async () => {
+  it("pausa e retoma do mesmo ponto", async () => {
+    const { player, audios, states } = setup();
+    player.toggle("a.m4a");
+    await settle();
+    expect(player.url).toBe("a.m4a");
+    audios[0].currentTime = 12;
+    player.toggle("a.m4a");
+    expect(player.state).toBe("paused");
+    expect(player.getTime()).toBeNull();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(audios[0].paused).toBe(true);
+    player.toggle("a.m4a");
+    await settle();
+    expect(player.getTime()).toBe(12);
+    expect(audios[0].played).toEqual(["a.m4a", "a.m4a"]);
+    expect(states).toEqual(["loading", "playing", "paused", "playing"]);
+  });
+
+  it("retoma mesmo quando o toque vem antes do fim da pausa", async () => {
     const { player, audios } = setup();
-    expect(player.toggleMute()).toBe(false);
     player.play("a.m4a");
     await settle();
-    expect(player.toggleMute()).toBe(true);
-    player.play("b.m4a");
-    expect(audios[0].muted).toBe(false);
+    player.pause();
+    await vi.advanceTimersByTimeAsync(100);
+    await player.resume();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(player.state).toBe("playing");
+    expect(audios[0].paused).toBe(false);
+  });
+
+  it("alterna entre as faixas de um ritual", async () => {
+    const { player, audios } = setup();
+    player.toggle("a.m4a");
+    await settle();
+    player.toggle("b.m4a");
+    await settle();
+    expect(player.url).toBe("b.m4a");
+    expect(player.state).toBe("playing");
+    expect(audios[0].src).toBe("b.m4a");
+  });
+
+  it("fica pronta para um novo toque quando a retomada é bloqueada", async () => {
+    const { player, audios } = setup();
+    player.play("a.m4a");
+    await settle();
+    player.pause();
+    await vi.advanceTimersByTimeAsync(400);
+    audios[0].outcome = () => Promise.reject(new DOMException("não", "NotAllowedError"));
+    await player.resume();
+    expect(player.state).toBe("blocked");
+    audios[0].outcome = () => Promise.resolve();
+    player.toggle("a.m4a");
+    await settle();
+    expect(player.state).toBe("playing");
+  });
+
+  it("pede a sessão de reprodução quando o navegador oferece", async () => {
+    const session = { type: "auto" };
+    vi.stubGlobal("navigator", { audioSession: session });
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("Audio", FakeAudio);
+    const player = new PreviewPlayer();
+    player.play("a.m4a");
+    await settle();
+    expect(session.type).toBe("playback");
+    vi.stubGlobal("navigator", {});
+    expect(() => new PreviewPlayer().play("a.m4a")).not.toThrow();
+    vi.unstubAllGlobals();
   });
 
   it("notifica apenas mudanças de estado", async () => {

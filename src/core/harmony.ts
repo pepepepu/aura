@@ -1,29 +1,20 @@
-/**
- * Harmonia: tom, modo e as cores de cada nota.
- *
- * As cores seguem a cromestesia de Scriabin, que associava cada tom a uma cor.
- * O Aura usa essa tradição como ponto de partida e mistura com a paleta da capa.
- */
-
 export const PITCH_NAMES = ["Dó", "Dó♯", "Ré", "Mi♭", "Mi", "Fá", "Fá♯", "Sol", "Lá♭", "Lá", "Si♭", "Si"];
 
-/** Cores de Scriabin por classe de altura (Dó = 0). */
 export const SCRIABIN = [
-  "#e8202a", // Dó: vermelho
-  "#8f2bff", // Dó♯: violeta
-  "#ffe23a", // Ré: amarelo
-  "#b7468b", // Mi♭: aço, cor de carne
-  "#9fd8ff", // Mi: azul esbranquiçado
-  "#a3102f", // Fá: vermelho profundo
-  "#3f63ff", // Fá♯: azul intenso
-  "#ff8a1f", // Sol: laranja
-  "#b06cf2", // Lá♭: lilás
-  "#2fbf5b", // Lá: verde
-  "#a9677c", // Si♭: rosa metálico
-  "#5aa6ff", // Si: azul
+  "#e8202a",
+  "#8f2bff",
+  "#ffe23a",
+  "#b7468b",
+  "#9fd8ff",
+  "#a3102f",
+  "#3f63ff",
+  "#ff8a1f",
+  "#b06cf2",
+  "#2fbf5b",
+  "#a9677c",
+  "#5aa6ff",
 ];
 
-/** Ordem do ciclo de quintas, para notas vizinhas no círculo soarem vizinhas. */
 export const FIFTHS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
 
 const MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -45,12 +36,11 @@ function correlation(a: number[], b: number[]): number {
 }
 
 export interface Key {
-  tonic: number; // 0..11
+  tonic: number;
   mode: "maior" | "menor";
-  confidence: number; // 0..1
+  confidence: number;
 }
 
-/** Estima o tom a partir do croma médio (algoritmo de Krumhansl-Schmuckler). */
 export function detectKey(chroma: number[]): Key {
   let best: Key = { tonic: 0, mode: "maior", confidence: 0 };
   let bestScore = -Infinity;

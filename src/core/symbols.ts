@@ -8,7 +8,6 @@ export const ANGEL_NUMBERS = ["111", "222", "333", "444", "555", "666", "777", "
 export type AngelNumber = (typeof ANGEL_NUMBERS)[number];
 
 export const MIN_TRUSTED_PULSE = 0.25;
-const MIN_TRUSTED_KEY = 0.35;
 const LEVEL_EDGE = 0.35;
 
 const AXES = ["weight", "body", "air", "light", "grain", "swing", "motion"] as const;
@@ -53,18 +52,10 @@ export interface Relation {
   unheard: number;
 }
 
-export interface Trait {
-  label: string;
-  value: string;
-}
-
 export interface SymbolicReading {
   number: AngelNumber;
-  meaning: string;
   archetype: string;
-  atmosphereLabel: string;
   reading: string;
-  traits: [Trait, Trait, Trait];
 }
 
 type Level = "low" | "mid" | "high";
@@ -238,7 +229,7 @@ export function angelNumberOf(essence: Essence, songs = 1): AngelNumber {
   return best;
 }
 
-const MEANINGS: Record<AngelNumber, string[]> = {
+const MESSAGES: Record<AngelNumber, string[]> = {
   "111": ["O que você repete em silêncio já começou a tomar forma.", "Um começo discreto pede a sua atenção inteira.", "Escolha bem o primeiro pensamento: ele abre a porta."],
   "222": ["Nem tudo precisa de força; algumas coisas só pedem companhia.", "O equilíbrio chega quando você para de medir.", "Confie no que cresce devagar, a dois."],
   "333": ["Há algo em você querendo virar voz.", "Diga do seu jeito, mesmo que saia torto.", "A alegria também é uma forma de coragem."],
@@ -270,93 +261,47 @@ const EPITHETS: Record<Level, { slow: string[]; fast: string[] }> = {
 
 type Voice = "bass" | "mid" | "treble" | "balance";
 
-const OPENINGS: Record<Voice, string[]> = {
-  bass: ["O grave chega primeiro e arruma o chão", "Há um peso bom embaixo de tudo", "Os graves seguram a casa"],
-  mid: ["Tudo acontece na altura da voz", "O som se aproxima como quem conta um segredo", "O calor está no meio, onde mora a fala"],
-  treble: ["Os agudos abrem as janelas", "O som mora no alto, quase no ar", "Há um brilho fino correndo pelas bordas"],
-  balance: ["Grave, meio e agudo dividem o mesmo fôlego", "Nenhum som disputa lugar aqui", "Tudo encontra a própria altura"],
+const VOICES: Record<Voice, string[]> = {
+  bass: ["O grave chega primeiro", "Os graves seguram a casa", "Há um peso bom embaixo de tudo"],
+  mid: ["Tudo acontece na altura da voz", "O som chega perto, como um segredo", "O calor mora no meio"],
+  treble: ["Os agudos abrem as janelas", "O som mora no alto, quase no ar", "Um brilho fino corre pelas bordas"],
+  balance: ["Nenhum som disputa lugar aqui", "Tudo encontra a própria altura", "Cada som respira no seu canto"],
 };
 
 const LIGHTS: Record<Level, string[]> = {
-  low: ["e a luz prefere ficar baixa", "e a sombra tem lugar na mesa", "e o que brilha, brilha por dentro"],
+  low: ["e a luz fica baixa", "e a sombra tem lugar na mesa", "e o brilho é por dentro"],
   mid: ["e a luz entra de lado", "com claridade de fim de tarde", "e a luz vem sem pressa"],
   high: ["e a luz entra sem pedir", "com o dia inteiro aceso", "e quase tudo reluz"],
 };
 
-const HARMONIES: Record<"major" | "minor" | "open", string[]> = {
-  major: ["A harmonia se abre", "O acorde aponta para fora", "Há um sim na harmonia"],
-  minor: ["A harmonia olha para dentro", "O acorde guarda uma pergunta", "Há uma saudade na harmonia"],
-  open: ["A harmonia não escolhe um lado", "O acorde fica em aberto", "A harmonia deixa a porta encostada"],
-};
-
-const SURFACES: Record<Level, string[]> = {
-  low: ["e nada arranha no caminho", "em superfície de água parada", "com toque de algodão"],
-  mid: ["com textura de tecido usado", "e o toque tem algum grão", "com a aspereza leve do papel"],
-  high: ["e a superfície arranha de propósito", "com aspereza de coisa viva", "e o atrito acende a pele"],
-};
-
 const GESTURES = {
-  floating: ["Sem batida marcada, o tempo fica solto.", "Não há relógio aqui, só respiração.", "O tempo afrouxa e você cabe inteiro nele."],
-  wide: ["Entre o sussurro e a voz cheia, ela respira fundo.", "O silêncio também toca aqui.", "Ela recua para depois tomar a sala."],
-  running: ["O impulso não baixa: é corrida de corpo inteiro.", "O corpo entende antes da cabeça.", "Quem fica parado também está dançando."],
-  walking: ["Ela caminha no próprio passo e não cobra resposta.", "O passo é firme, sem alarde.", "Cada volta traz você um pouco mais para perto."],
-  resting: ["Fique mais um pouco; ela não tem pressa.", "É música para baixar os ombros.", "O gesto é pequeno e chega longe."],
+  floating: ["Não há relógio aqui, só respiração.", "O tempo afrouxa e você cabe inteiro nele."],
+  wide: ["O silêncio também toca aqui.", "Ela recua para depois tomar a sala."],
+  running: ["O corpo entende antes da cabeça.", "Quem fica parado também está dançando."],
+  walking: ["O passo é firme, sem alarde.", "Cada volta traz você um pouco mais para perto."],
+  resting: ["Fique mais um pouco; ela não tem pressa.", "O gesto é pequeno e chega longe."],
 };
 
 const RELATIONS: Record<RelationKind, string[]> = {
-  convergence: ["As três escolhas falam a mesma língua", "Você pediu a mesma coisa de três jeitos", "As três canções cabem no mesmo abraço"],
-  passage: ["As três se encontram em um ponto e depois seguem viagem", "Entre uma canção e outra existe uma ponte", "As três são cômodos da mesma casa"],
-  contrast: ["Cada escolha puxa para um lado, e desse atrito nasce a cor", "Você cabe em três climas ao mesmo tempo", "As três discordam, e é aí que a aura acende"],
+  convergence: ["As três falam a mesma língua.", "Você pediu a mesma coisa de três jeitos.", "As três cabem no mesmo abraço."],
+  passage: ["As três são cômodos da mesma casa.", "Entre uma canção e outra existe uma ponte.", "As três se encontram e seguem viagem."],
+  contrast: ["As três discordam, e é aí que a aura acende.", "Você cabe em três climas ao mesmo tempo.", "Do atrito entre as três nasce a cor."],
 };
 
 const ARCS = {
-  light: { up: "da sombra da primeira à claridade da última", down: "da claridade da primeira à sombra da última" },
-  motion: { up: "começa em repouso e termina em movimento", down: "começa em movimento e termina em repouso" },
-  weight: { up: "desce aos poucos até encontrar chão", down: "vai perdendo peso até flutuar" },
+  light: { up: "O caminho vai da sombra à claridade.", down: "O caminho vai da claridade à sombra." },
+  motion: { up: "Começa em repouso e termina em movimento.", down: "Começa em movimento e termina em repouso." },
+  weight: { up: "Desce aos poucos, até encontrar chão.", down: "Vai perdendo peso, até flutuar." },
 };
 
-const TRAITS = {
-  body: {
-    bass: ["chão firme", "raiz funda", "peso que acolhe"],
-    mid: ["voz de perto", "peito aberto", "calor de conversa"],
-    treble: ["ar rarefeito", "faísca alta", "asa leve"],
-    balance: ["eixo sereno", "fôlego inteiro", "medida justa"],
-  } satisfies Record<Voice, string[]>,
-  light: {
-    low: ["vela acesa", "noite clara", "brilho guardado"],
-    mid: ["fim de tarde", "sol entre folhas", "luz de janela"],
-    high: ["sol a pino", "clarão de praia", "manhã inteira"],
-  } satisfies Record<Level, string[]>,
-  skin: {
-    low: ["água parada", "seda fria", "pele de nuvem"],
-    mid: ["linho gasto", "papel antigo", "madeira morna"],
-    high: ["areia quente", "ferrugem viva", "lã crua"],
-  } satisfies Record<Level, string[]>,
-  meeting: {
-    convergence: ["uma só corrente", "mesmo norte", "três em uníssono"],
-    passage: ["ponte aberta", "três margens", "conversa longa"],
-    contrast: ["faísca entre polos", "três climas", "belo desacordo"],
-  } satisfies Record<RelationKind, string[]>,
-  color: {
-    warm: ["brasa e terra", "pele de sol", "cobre morno"],
-    cool: ["mar distante", "azul de altura", "folha molhada"],
-    neutral: ["cinza de névoa", "pedra clara", "tinta e papel"],
-  },
-  time: { short: ["um sopro", "visita breve"], medium: ["uma caminhada", "o tempo de um café"], long: ["noite comprida", "estrada longa"] },
+const COLORS = {
+  warm: ["Há calor guardado nesses tons.", "Os tons quentes pedem proximidade."],
+  cool: ["Os tons frios abrem distância, e nela cabe ar.", "Há água nessas cores, funda e quieta."],
+  neutral: ["São tons de quem prefere sugerir.", "A cor quase some, e o que fica é presença."],
 };
-
-const SILENT_OPENINGS = ["O som desta faixa não pôde ser ouvido, então a aura nasce das cores da capa.", "Sem prévia para escutar, a capa fala primeiro.", "Aqui o som ficou em silêncio; quem conta a história é a cor."];
-const SILENT_RITUAL = ["Nenhuma das três pôde ser ouvida, então a aura nasce das cores das capas.", "Sem prévias para escutar, as três capas falam primeiro."];
-const COVER_READINGS = {
-  warm: ["Há calor guardado nesses tons, como parede que tomou sol.", "Os tons quentes pedem proximidade."],
-  cool: ["Os tons frios abrem distância, e na distância cabe ar.", "Há água nessas cores, funda e quieta."],
-  neutral: ["São tons contidos, de quem prefere sugerir.", "A cor quase some, e o que fica é presença."],
-};
-const PARTIAL_NOTES = { one: "Uma das três ficou em silêncio e entrou só com a sua cor.", many: "Duas das três ficaram em silêncio e entraram só com a sua cor." };
 
 const temperatureOf = ({ warmth, chroma }: CoverTone) => (chroma < 0.08 || Math.abs(warmth) < 0.2 ? "neutral" : warmth > 0 ? "warm" : "cool");
 const coverLevel = ({ lightness }: CoverTone): Level => (lightness < 0.33 ? "low" : lightness > 0.62 ? "high" : "mid");
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function voiceOf({ weight, body, air }: Axes): Voice {
   const ranked: [Voice, number][] = [
@@ -387,61 +332,22 @@ function gestureOf({ axes, pulse }: Essence): keyof typeof GESTURES {
   return motion === "high" ? "running" : motion === "low" ? "resting" : "walking";
 }
 
-function atmosphereOf({ heard, axes, pulse, cover }: Essence): string {
-  const temperature = { warm: "Quente", cool: "Fresca", neutral: "Amena" }[temperatureOf(cover)];
-  const light = { low: "à meia-luz", mid: "em luz macia", high: "em luz aberta" }[heard ? levelOf(axes.light) : coverLevel(cover)];
-  if (!heard) return `${temperature}, ${light}, em silêncio`;
-  const pace = !pulse && levelOf(axes.motion) !== "high" ? "sem relógio" : { low: "em passo lento", mid: "em passo firme", high: "em movimento" }[levelOf(axes.motion)];
-  return `${temperature}, ${light}, ${pace}`;
-}
-
 export function readSymbols(essence: Essence, relation?: Relation): SymbolicReading {
-  const { axes, cover, heard, key } = essence;
+  const { axes, cover, heard } = essence;
   const random = seeded(hashString(`symbols:${essence.seed}`));
   const pick = <T,>(options: readonly T[]): T => options[Math.floor(random() * options.length)];
 
   const number = angelNumberOf(essence, relation ? 3 : 1);
-  const meaning = pick(MEANINGS[number]);
-  const temperature = temperatureOf(cover);
+  const message = pick(MESSAGES[number]);
   const light = heard ? levelOf(axes.light) : coverLevel(cover);
-  const voice = voiceOf(axes);
-  const surface = levelOf(axes.grain);
-  const harmony = !key || key.confidence < MIN_TRUSTED_KEY ? "open" : key.mode === "maior" ? "major" : "minor";
-
   const family = heard ? nounFamily(axes) : pick(["soft", "air", "body"] as const);
   const pace = heard && axes.motion > 0 ? "fast" : "slow";
   const archetype = `${pick(NOUNS[family])} ${pick(EPITHETS[light][pace])}`;
 
-  const sentences: string[] = [];
-  const opening = `${pick(OPENINGS[voice])}, ${pick(LIGHTS[light])}.`;
-  const harmonySentence = `${pick(HARMONIES[harmony])}, ${pick(SURFACES[surface])}.`;
-  if (relation) {
-    sentences.push(heard ? opening : pick(SILENT_RITUAL), `${pick(RELATIONS[relation.kind])}.`);
-    if (heard && relation.unheard) sentences.push(relation.unheard === 1 ? PARTIAL_NOTES.one : PARTIAL_NOTES.many);
-    else if (relation.arc) sentences.push(relation.arc.axis === "light" ? `O caminho vai ${ARCS.light[relation.arc.direction]}.` : `Na ordem que você escolheu, a aura ${ARCS[relation.arc.axis][relation.arc.direction]}.`);
-    else sentences.push(heard ? harmonySentence : pick(COVER_READINGS[temperature]));
-  } else if (heard) {
-    sentences.push(opening, harmonySentence, pick(GESTURES[gestureOf(essence)]));
-  } else {
-    sentences.push(pick(SILENT_OPENINGS), pick(COVER_READINGS[temperature]));
-  }
+  const scene = `${pick(VOICES[voiceOf(axes)])}, ${pick(LIGHTS[light])}.`;
+  const gesture = pick(GESTURES[gestureOf(essence)]);
+  const moment = heard ? pick([scene, gesture]) : pick(COLORS[temperatureOf(cover)]);
+  const reading = relation ? `${pick(RELATIONS[relation.kind])} ${relation.arc ? ARCS[relation.arc.axis][relation.arc.direction] : message}` : `${moment} ${message}`;
 
-  const minutes = essence.duration / (relation ? 180 : 60);
-  const length = minutes < 3 ? "short" : minutes < 5 ? "medium" : "long";
-  const lightTrait: Trait = { label: "Luz", value: capitalize(pick(TRAITS.light[light])) };
-  const bodyTrait: Trait = heard ? { label: "Corpo", value: capitalize(pick(TRAITS.body[voice])) } : { label: "Cor", value: capitalize(pick(TRAITS.color[temperature])) };
-  const lastTrait: Trait = relation
-    ? { label: "Encontro", value: capitalize(pick(TRAITS.meeting[relation.kind])) }
-    : heard
-      ? { label: "Pele", value: capitalize(pick(TRAITS.skin[surface])) }
-      : { label: "Tempo", value: capitalize(pick(TRAITS.time[length])) };
-
-  return {
-    number,
-    meaning,
-    archetype,
-    atmosphereLabel: atmosphereOf(essence),
-    reading: sentences.join(" "),
-    traits: [bodyTrait, lightTrait, lastTrait],
-  };
+  return { number, archetype, reading };
 }

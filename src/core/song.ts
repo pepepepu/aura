@@ -12,6 +12,8 @@ export interface Song {
   disc?: number;
 }
 
+export type SongTitle = Pick<Song, "id" | "title" | "artist">;
+
 export interface Album {
   id: string;
   title: string;

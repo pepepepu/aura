@@ -2,55 +2,27 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "re
 import { Link } from "react-router-dom";
 import type { Song } from "../core/song";
 import { homeStore, isSearching, ritualPath, SLOT_NAMES, useHome, type HomeStore } from "../services/home";
-import { loadPalette } from "../services/music";
-import { preview } from "../services/preview";
-import { reducedMotion, settleAtmosphere, tintAtmosphere } from "../ui/atmosphere";
-import { AuraField, type AuraPulse } from "../ui/AuraField";
-import { filmTexture } from "../ui/film";
 import { createHomeMotion, type HomeMotion } from "../ui/homeMotion";
 import { IconClose, IconSearch } from "../ui/Icons";
 import { ModeSwitch } from "../ui/ModeSwitch";
 import { RitualTray } from "../ui/RitualTray";
 import { SongList } from "../ui/SongList";
 
-export interface Origin {
-  x: number;
-  y: number;
-  size: number;
-}
-
 interface SearchProps {
-  onPick: (song: Song, origin: Origin) => void;
-  onReveal: (path: string) => void;
+  onPick: (songs: Song[], origin: Element) => void;
   store?: HomeStore;
 }
 
 const SUGGESTIONS = ["Tribalistas", "Milton Nascimento", "Radiohead", "Daft Punk", "Rosalía"];
-const FLIGHT_LIMIT_MS = 8000;
 
-function launchCover(button: HTMLButtonElement): Origin {
-  const cover = button.querySelector<HTMLElement>(".song-cover") ?? button;
-  const { left, top, width, height } = cover.getBoundingClientRect();
-  if (cover instanceof HTMLImageElement && !reducedMotion()) {
-    const flying = cover.cloneNode() as HTMLImageElement;
-    flying.className = "flying-cover";
-    Object.assign(flying.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
-    document.body.appendChild(flying);
-    setTimeout(() => flying.remove(), FLIGHT_LIMIT_MS);
-  }
-  return { x: left + width / 2, y: top + height / 2, size: width };
-}
-
-export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
-  const { mode, query, status, results, slots, notice, field } = useHome(store);
-  const [arrival] = useState(() => (store.visit.entered ? "return" : "enter"));
+export function Search({ onPick, store = homeStore }: SearchProps) {
+  const { mode, query, status, results, slots, notice } = useHome(store);
+  const [arrival] = useState(() => (store.visit.entered ? "settled" : "enter"));
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const rootRef = useRef<HTMLElement>(null);
   const ghostsRef = useRef<HTMLDivElement>(null);
-  const filmRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HomeMotion | null>(null);
-  const [pulse, setPulse] = useState<AuraPulse | null>(null);
   const searching = isSearching({ query });
   const ritual = mode === "ritual";
   const nextSlot = slots.indexOf(null);
@@ -67,10 +39,6 @@ export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
   }, [store]);
 
   useLayoutEffect(() => {
-    const arriving = store.getState().field;
-    settleAtmosphere({ background: arriving.surface, ink: arriving.ink });
-    tintAtmosphere(arriving, true);
-    if (filmRef.current) filmRef.current.style.backgroundImage = filmTexture();
     if (store.visit.opened) resultsRef.current?.querySelector<HTMLElement>(`[data-song="${store.visit.opened}"]`)?.focus({ preventScroll: true });
     store.visit.opened = null;
   }, [store]);
@@ -88,30 +56,17 @@ export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
     return store.dismissNotice;
   }, [store]);
 
-  const depart = (target: Element, go: () => void) => {
-    const { left, top, width, height } = target.getBoundingClientRect();
-    setPulse({ x: (left + width / 2) / window.innerWidth, y: (top + height / 2) / window.innerHeight });
-    if (motionRef.current) motionRef.current.leave(go);
-    else go();
-  };
-
   const pick = (song: Song, button: HTMLButtonElement) => {
     if (ritual) {
       store.add(song);
       return;
     }
-    preview.unlock();
-    void loadPalette(song);
     store.visit.opened = song.id;
-    const origin = launchCover(button);
-    depart(button, () => onPick(song, origin));
+    onPick([song], button);
   };
 
   const reveal = (button: HTMLElement) => {
-    const path = ritualPath(slots);
-    if (!path) return;
-    preview.unlock();
-    depart(button, () => onReveal(path));
+    if (ritualPath(slots)) onPick(slots.filter((song): song is Song => song !== null), button);
   };
 
   const submit = (event: FormEvent) => {
@@ -129,9 +84,6 @@ export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
 
   return (
     <main ref={rootRef} className="home" data-view={searching ? "results" : "welcome"} data-mode={mode} data-arrival={arrival}>
-      <div className="home-field">
-        <AuraField field={field} pulse={pulse} onTint={tintAtmosphere} />
-      </div>
       <div ref={ghostsRef} className="home-ghosts" aria-hidden="true" />
 
       <div className="home-top" data-block="">
@@ -218,7 +170,6 @@ export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
           </Link>
         </footer>
       </div>
-      <div ref={filmRef} className="home-film" aria-hidden="true" />
     </main>
   );
 }

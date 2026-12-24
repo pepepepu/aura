@@ -5,6 +5,8 @@ export interface Tint {
   inkSoft: string;
   hairline: string;
   focusRing: string;
+  shade: string;
+  glow: string;
 }
 
 export const TEXT_CONTRAST = 4.5;
@@ -60,10 +62,24 @@ export function worstContrast(color: string, colors: readonly string[]): number 
   return own > low && own < high ? 1 : Math.min(ratio(own, low), ratio(own, high));
 }
 
+const sepia = (hue: number) => (hue > 58 && hue < 128 ? 58 + (hue - 58) * 0.12 : hue);
+
+const reach = (l: number, c: number, h: number) => oklchToHex({ l, c: Math.min(c, maxChroma(l, h) * 0.95), h });
+
+export function duotoneFor(colors: readonly string[], bright: boolean): Pick<Tint, "shade" | "glow"> {
+  const lights = colors.map(hexToOklch);
+  const vivid = lights.reduce((best, light) => (light.c > best.c ? light : best));
+  const lightest = lights.reduce((best, light) => (light.l > best.l ? light : best));
+  const tone = Math.min(1, vivid.c / 0.09);
+  if (bright) return { shade: reach(0.24, 0.1 * tone, sepia(vivid.h)), glow: reach(0.86, 0.085 * tone, lightest.h) };
+  return { shade: reach(0.34, 0.13 * tone, vivid.h), glow: reach(0.92, 0.075 * tone, vivid.h) };
+}
+
 export function tintFor(colors: readonly string[], lead: string = colors[0]): Tint {
   const { low, high } = luminanceRange(colors);
-  const { h, c } = hexToOklch(lead);
+  const { h: hue, c } = hexToOklch(lead);
   const bright = 0.93 / (high + 0.05) >= (low + 0.05) / 0.053;
+  const h = bright ? hue : sepia(hue);
   const worst = (hex: string) => {
     const own = relativeLuminance(hex);
     return own > low && own < high ? 1 : Math.min(ratio(own, low), ratio(own, high));
@@ -81,7 +97,8 @@ export function tintFor(colors: readonly string[], lead: string = colors[0]): Ti
     return paint(40);
   };
   const depth = Math.min(1, 0.4 + c / 0.12);
-  return bright
+  const text = bright
     ? { ink: push(0.93, 0.03 * depth, INK_GOAL), inkSoft: push(0.8, 0.05 * depth, SOFT_GOAL), hairline: push(0.6, 0.07 * depth, LINE_GOAL), focusRing: push(0.84, 0.075 * depth, SOFT_GOAL) }
     : { ink: push(0.31, 0.075 * depth, INK_GOAL), inkSoft: push(0.5, 0.09 * depth, SOFT_GOAL), hairline: push(0.62, 0.09 * depth, LINE_GOAL), focusRing: push(0.44, 0.11 * depth, SOFT_GOAL) };
+  return { ...text, ...duotoneFor(colors, !bright) };
 }

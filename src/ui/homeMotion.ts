@@ -11,14 +11,12 @@ interface Snapshot {
 export interface HomeMotion {
   remember(): void;
   play(): void;
-  leave(done: () => void): void;
   dispose(): void;
 }
 
 const TRAVEL_SECONDS = 0.6;
 const ENTER_SECONDS = 0.5;
 const EXIT_SECONDS = 0.3;
-const LEAVE_SECONDS = 0.32;
 const CASCADE_SECONDS = 0.24;
 const BLUR = 8;
 const TEMPORARY = "opacity,visibility,filter,transform,transformOrigin,width,height,overflow,willChange";
@@ -31,7 +29,6 @@ const within = (node: Element) => node.parentElement?.closest<HTMLElement>("[dat
 export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMotion {
   const touched = new Set<HTMLElement>();
   let snapshot: Snapshot | null = null;
-  let departure: ReturnType<typeof setTimeout> | null = null;
 
   const moves = () => root.querySelectorAll<HTMLElement>("[data-move]");
   const parts = () => [...root.querySelectorAll<HTMLElement>("[data-part]")].filter((node) => !ghosts.contains(node));
@@ -155,25 +152,8 @@ export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMo
         for (const node of born) if (![...arriving].some((other) => other !== node && other.contains(node))) enter(node);
       }
     },
-    leave(done) {
-      if (departure !== null) return;
-      if (reducedMotion()) {
-        done();
-        return;
-      }
-      settle();
-      const blocks = [...root.querySelectorAll<HTMLElement>("[data-block]")];
-      gsap.set(blocks, { willChange: "transform, opacity, filter" });
-      gsap.to(blocks, { opacity: 0, scale: 1.03, filter: blurred(10), duration: LEAVE_SECONDS, ease: "sine.inOut" });
-      departure = setTimeout(done, LEAVE_SECONDS * 1000);
-    },
     dispose() {
-      if (departure !== null) clearTimeout(departure);
-      departure = null;
       settle();
-      const blocks = root.querySelectorAll("[data-block]");
-      gsap.killTweensOf(blocks);
-      gsap.set(blocks, { clearProps: TEMPORARY });
       gsap.killTweensOf([...ghosts.children]);
       ghosts.replaceChildren();
       snapshot = null;

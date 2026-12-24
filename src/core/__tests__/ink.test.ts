@@ -58,8 +58,22 @@ describe("tinta dinâmica", () => {
         expect(["#ffffff", "#000000"]).not.toContain(color);
         expect(hexToOklch(color).c).toBeGreaterThan(0.004);
       }
-      expect(hueGap(tint.inkSoft, all[0])).toBeLessThan(25);
+      expect(hueGap(tint.inkSoft, all[0])).toBeLessThan(45);
       expect(worstContrast(tint.ink, all)).toBeGreaterThan(worstContrast(tint.inkSoft, all));
+    }
+  });
+
+  it("puxa a tinta das auras douradas para o sépia, longe do oliva", () => {
+    for (const colors of [["#ffe600", "#ffb000", "#fff2a8"], ["#f0ce61", "#ffd23f", "#e8c65a"]]) {
+      const { tint } = auraOf(...colors);
+      for (const color of [tint.ink, tint.inkSoft, tint.shade]) expect(hexToOklch(color).h).toBeLessThan(75);
+    }
+  });
+
+  it("separa sombra e luz do duotone nas duas polaridades", () => {
+    for (const colors of [...LUMINOUS, ...NOCTURNAL, ...OPPOSED]) {
+      const { tint } = auraOf(...colors);
+      expect(contrastRatio(tint.shade, tint.glow)).toBeGreaterThan(6);
     }
   });
 

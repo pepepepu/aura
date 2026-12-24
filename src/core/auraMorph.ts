@@ -10,7 +10,8 @@ const SETTLED = 0.0004;
 const MAX_GAIN = 2.2;
 const CROSSING = { start: 0.3, end: 0.7, least: 0.05 };
 const MOTION = ["breathRate", "driftSpeed", "turbulence", "glow", "grain"] as const;
-const TINTS = ["ink", "inkSoft", "hairline", "focusRing"] as const;
+const TINTS = ["ink", "inkSoft", "hairline", "focusRing", "shade", "glow"] as const;
+const TEXT_TINTS = 4;
 const SHAPE = ["strength", "depth", "radius", "x", "y"] as const;
 
 interface Spring {
@@ -85,7 +86,7 @@ export function createAuraMorph(field: AuraField): AuraMorph {
     const t = Math.max(0, Math.min(1, (progress - CROSSING.start) / (CROSSING.end - CROSSING.start)));
     const share = t * t * (3 - 2 * t);
     const { inks: origin } = crossing;
-    inks.forEach((ink, i) =>
+    inks.slice(0, TEXT_TINTS).forEach((ink, i) =>
       ink.forEach((item, k) => {
         item.value = origin[i][k] + (item.goal - origin[i][k]) * share;
         item.speed = 0;
@@ -107,8 +108,8 @@ export function createAuraMorph(field: AuraField): AuraMorph {
     aura,
     tint() {
       const read = (springs: Spring[]) => oklabToHex(springs.map(({ value }) => value) as Oklab);
-      const [ink, inkSoft, hairline, focusRing] = inks.map(read);
-      return { surface: read(surface), ink, inkSoft, hairline, focusRing };
+      const [ink, inkSoft, hairline, focusRing, shade, glow] = inks.map(read);
+      return { surface: read(surface), ink, inkSoft, hairline, focusRing, shade, glow };
     },
     aim(next) {
       const goal = prepareAura(next);
@@ -146,7 +147,7 @@ export function createAuraMorph(field: AuraField): AuraMorph {
       if (!moving) return false;
       moving = steer(time, () => {
         let active = false;
-        const tints = crossing ? [] : inks.flat();
+        const tints = (crossing ? inks.slice(TEXT_TINTS) : inks).flat();
         for (const item of [...surface, radiance, ...tints, ...motion]) active = advance(item, seconds) || active;
         for (const { color, chroma, shape } of poles) for (const item of [...color, chroma, ...shape]) active = advance(item, seconds) || active;
         cross();

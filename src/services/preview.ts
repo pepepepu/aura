@@ -1,9 +1,12 @@
-export type PreviewState = "idle" | "loading" | "playing" | "blocked";
+export type PreviewState = "idle" | "loading" | "playing" | "paused" | "blocked";
 
 export interface PreviewEnvironment {
   createAudio(): HTMLAudioElement;
   createContext(): AudioContext | null;
+  claimPlayback?(): void;
 }
+
+type AudioSessionNavigator = Navigator & { audioSession?: { type: string } };
 
 interface Channel {
   audio: HTMLAudioElement;
@@ -14,6 +17,8 @@ interface Channel {
 const LEVEL = 0.85;
 const FADE_IN_SECONDS = 2.4;
 const FADE_OUT_SECONDS = 2.2;
+const PAUSE_SECONDS = 0.3;
+const RESUME_SECONDS = 0.7;
 const RESUME_LIMIT_MS = 600;
 const VOLUME_STEP_MS = 40;
 const SILENCE = "data:audio/wav;base64,UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -25,6 +30,15 @@ const browserEnvironment: PreviewEnvironment = {
     const Context = scope.AudioContext ?? scope.webkitAudioContext;
     return Context ? new Context() : null;
   },
+  claimPlayback: () => {
+    const session = (navigator as AudioSessionNavigator).audioSession;
+    if (!session) return;
+    try {
+      session.type = "playback";
+    } catch {
+      return;
+    }
+  },
 };
 
 export class PreviewPlayer {
@@ -32,6 +46,7 @@ export class PreviewPlayer {
   private channel: Channel | null = null;
   private plain: Channel | null = null;
   private active: Channel | null = null;
+  private address: string | null = null;
   private turn = 0;
   private primed = false;
   private graphFailed = false;
@@ -51,6 +66,10 @@ export class PreviewPlayer {
     return this.status;
   }
 
+  get url(): string | null {
+    return this.address;
+  }
+
   getTime = (): number | null => {
     const audio = this.active?.audio;
     if (this.status !== "playing" || !audio || audio.paused) return null;
@@ -63,6 +82,7 @@ export class PreviewPlayer {
   }
 
   unlock(): void {
+    this.environment.claimPlayback?.();
     const { audio } = this.openChannel();
     if (this.context && this.context.state !== "running") this.context.resume().catch(() => undefined);
     if (this.primed || this.status !== "idle") return;
@@ -82,21 +102,62 @@ export class PreviewPlayer {
   play(url: string | null): void {
     this.silence();
     const turn = ++this.turn;
+    this.address = url;
     if (!url) {
       this.setState("idle");
       return;
     }
+    this.environment.claimPlayback?.();
     const channel = this.openChannel();
     if (this.context && this.context.state !== "running") this.context.resume().catch(() => undefined);
     this.setState("loading");
     this.start(channel, url, turn);
   }
 
-  toggleMute(): boolean {
-    const audio = this.active?.audio;
-    if (!audio) return false;
-    audio.muted = !audio.muted;
-    return audio.muted;
+  toggle(url: string): void {
+    if (url !== this.address) this.play(url);
+    else if (this.status === "playing") this.pause();
+    else if (this.status === "paused") void this.resume();
+    else if (this.status === "loading") this.stop(0);
+    else this.play(url);
+  }
+
+  pause(): void {
+    const channel = this.active;
+    if (!channel || this.status !== "playing") return;
+    const turn = ++this.turn;
+    this.clearTimers();
+    this.closing = true;
+    this.fade(channel, 0, PAUSE_SECONDS);
+    this.setState("paused");
+    this.pauseTimer = setTimeout(() => {
+      this.pauseTimer = null;
+      this.closing = false;
+      if (turn === this.turn) channel.audio.pause();
+    }, PAUSE_SECONDS * 1000);
+  }
+
+  async resume(): Promise<void> {
+    const channel = this.active;
+    if (!channel || this.status !== "paused") return;
+    const turn = ++this.turn;
+    this.clearTimers();
+    this.closing = false;
+    try {
+      const started = channel.audio.play();
+      started.catch(() => undefined);
+      const ready = channel.gain ? await this.contextReady() : true;
+      if (turn !== this.turn) return;
+      if (!ready) throw new DOMException("Som bloqueado", "NotAllowedError");
+      await started;
+      if (turn !== this.turn) return;
+      this.setState("playing");
+      this.fade(channel, LEVEL, RESUME_SECONDS);
+    } catch {
+      if (turn !== this.turn) return;
+      this.silence();
+      this.setState("blocked");
+    }
   }
 
   stop(fade = 0.8): void {

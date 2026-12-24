@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { Song } from "../core/song";
 import { SLOT_NAMES } from "../services/home";
-import { coverAt } from "../services/music";
+import { Cover } from "./Cover";
 
 interface RitualTrayProps {
   slots: readonly (Song | null)[];
@@ -27,7 +27,7 @@ export function RitualTray({ slots, notice, onRemove, onReveal }: RitualTrayProp
         {slots.map((song, i) => (
           <li key={SLOT_NAMES[i]} className="slot" data-filled={song ? true : undefined}>
             <span className="slot-frame">
-              {song?.cover && <img key={song.id} className="slot-cover" data-part={`cover:${i}:${song.id}`} src={coverAt(song.cover, 200)} alt="" width={48} height={48} draggable={false} />}
+              {song && <Cover key={song.id} className="slot-cover" cover={song.cover} size={200} part={`cover:${i}:${song.id}`} />}
             </span>
             <span className="slot-step">{`0${i + 1}`}</span>
             <span key={`acao:${song?.id ?? ""}`} className="slot-note" data-part={`note:${i}:${song?.id ?? ""}`}>

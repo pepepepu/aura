@@ -1,14 +1,12 @@
-import type { Album, LyricsPayload, Song } from "../core/song";
-import { buildAlbumDna } from "../core/album";
+import type { LyricsPayload, Song } from "../core/song";
 import { analyzeSamples, toMono, type SoundProfile } from "../core/analysis";
 import { paletteFromPixels, type Palette } from "../core/palette";
-import { parseLrc, sectionsFromLyrics, fallbackSections } from "../core/lyrics";
-import { buildDna, type Dna } from "../core/dna";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const COVER_TIMEOUT_MS = 8_000;
-const PREVIEW_TIMEOUT_MS = 15_000;
-const ALBUM_TIMEOUT_MS = 60_000;
+const PREVIEW_TIMEOUT_MS = 10_000;
+const LYRICS_TIMEOUT_MS = 4_000;
+const DEFAULT_DURATION = 210;
 
 async function request<T>(url: string, read: (response: Response) => Promise<T>, timeout: number, signal?: AbortSignal): Promise<T> {
   signal?.throwIfAborted();
@@ -31,14 +29,14 @@ async function request<T>(url: string, read: (response: Response) => Promise<T>,
   }
 }
 
-function requestJson<T>(url: string, failure: string, signal?: AbortSignal): Promise<T> {
+function requestJson<T>(url: string, failure: string, signal?: AbortSignal, timeout = REQUEST_TIMEOUT_MS): Promise<T> {
   return request(
     url,
     async (response) => {
       if (!response.ok) throw new Error(failure);
       return (await response.json()) as T;
     },
-    REQUEST_TIMEOUT_MS,
+    timeout,
     signal,
   );
 }
@@ -48,14 +46,9 @@ export async function searchSongs(query: string, signal?: AbortSignal): Promise<
   return data.songs;
 }
 
-export async function getSong(id: string): Promise<Song | null> {
-  const data = await requestJson<{ songs: Song[] }>(`/api/songs?ids=${encodeURIComponent(id)}`, "Falha ao carregar a música");
-  return data.songs[0] ?? null;
-}
-
-export async function getAlbum(id: string): Promise<{ album: Album; songs: Song[] } | null> {
-  const data = await requestJson<{ album: Album | null; songs: Song[] }>(`/api/songs?album=${encodeURIComponent(id)}`, "Falha ao carregar o álbum");
-  return data.album && data.songs.length ? { album: data.album, songs: data.songs } : null;
+export async function getSongs(ids: readonly string[], signal?: AbortSignal): Promise<(Song | null)[]> {
+  const data = await requestJson<{ songs: Song[] }>(`/api/songs?ids=${ids.map(encodeURIComponent).join(",")}`, "Falha ao carregar a música", signal);
+  return ids.map((id) => data.songs.find((song) => song.id === id) ?? null);
 }
 
 export function coverAt(cover: string, size: number): string {
@@ -116,94 +109,48 @@ export function loadPalette(song: CoverSource): Promise<Palette> {
   return entry.job;
 }
 
-function currentPalette(song: CoverSource): Promise<Palette> {
-  return paletteCache.get(song.id)?.job ?? loadPalette(song);
+export async function measureSong(song: Song, signal?: AbortSignal): Promise<number> {
+  if (song.durationMs > 0) return song.durationMs / 1000;
+  const params = new URLSearchParams({ track: song.title, artist: song.artist, album: song.album });
+  try {
+    const lyrics = await requestJson<LyricsPayload>(`/api/lyrics?${params}`, "Falha ao carregar a letra", signal, LYRICS_TIMEOUT_MS);
+    return lyrics.duration || DEFAULT_DURATION;
+  } catch {
+    return DEFAULT_DURATION;
+  }
 }
 
-async function loadLyrics(song: Song): Promise<LyricsPayload | null> {
-  const params = new URLSearchParams({
-    track: song.title,
-    artist: song.artist,
-    album: song.album,
-    duration: String(Math.round(song.durationMs / 1000)),
-  });
+async function analyzePreview(url: string, signal?: AbortSignal): Promise<SoundProfile> {
+  const buffer = await request(
+    url,
+    async (response) => {
+      if (!response.ok) throw new Error("Prévia indisponível");
+      return response.arrayBuffer();
+    },
+    PREVIEW_TIMEOUT_MS,
+    signal,
+  );
+  const rate = 22050;
+  const context = new OfflineAudioContext(1, rate, rate);
+  const decoded = await context.decodeAudioData(buffer);
+  const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
+  signal?.throwIfAborted();
+  return analyzeSamples(toMono(channels), decoded.sampleRate);
+}
+
+const MAX_SOUNDS = 24;
+const sounds = new Map<string, SoundProfile>();
+
+export async function hearSong(song: Pick<Song, "id" | "previewUrl">, signal?: AbortSignal): Promise<SoundProfile | null> {
+  if (!song.previewUrl) return null;
+  const known = sounds.get(song.id);
+  if (known) return known;
   try {
-    return await requestJson<LyricsPayload>(`/api/lyrics?${params}`, "Falha ao carregar a letra");
+    const sound = await analyzePreview(song.previewUrl, signal);
+    sounds.set(song.id, sound);
+    if (sounds.size > MAX_SOUNDS) sounds.delete(sounds.keys().next().value!);
+    return sound;
   } catch {
     return null;
   }
-}
-
-async function analyzePreview(url: string, onProgress: (p: number) => void, signal?: AbortSignal): Promise<SoundProfile | null> {
-  try {
-    const buffer = await request(
-      url,
-      async (response) => {
-        if (!response.ok) throw new Error("Prévia indisponível");
-        return response.arrayBuffer();
-      },
-      PREVIEW_TIMEOUT_MS,
-      signal,
-    );
-    const rate = 22050;
-    const ctx = new OfflineAudioContext(1, rate, rate);
-    const decoded = await ctx.decodeAudioData(buffer);
-    const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
-    return await analyzeSamples(toMono(channels), decoded.sampleRate, onProgress);
-  } catch (error) {
-    console.warn("Não foi possível analisar a prévia", error);
-    return null;
-  }
-}
-
-export async function forgeDna(song: Song, onProgress: (p: number) => void = () => {}): Promise<Dna> {
-  const [palette, lyrics, sound] = await Promise.all([
-    currentPalette(song),
-    loadLyrics(song),
-    song.previewUrl ? analyzePreview(song.previewUrl, onProgress) : Promise.resolve(null),
-  ]);
-  const duration = lyrics?.duration || song.durationMs / 1000 || 210;
-  const lines = lyrics?.synced ? parseLrc(lyrics.synced) : [];
-  const sections = lines.length ? sectionsFromLyrics(lines, duration) : fallbackSections(duration);
-  return buildDna({
-    song: { id: song.id, title: song.title, artist: song.artist },
-    duration,
-    sound,
-    sections,
-    hasLyrics: lines.length > 0,
-    palette,
-  });
-}
-
-async function pool<T, R>(items: T[], limit: number, run: (item: T, index: number) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await run(items[i], i);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
-
-export async function forgeAlbumDna(album: Album, songs: Song[], onTrack: (done: number, total: number) => void = () => {}): Promise<Dna> {
-  const tracks = songs.slice(0, 40);
-  let done = 0;
-  const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), ALBUM_TIMEOUT_MS);
-  const [palette, sounds] = await Promise.all([
-    currentPalette({ id: `album-${album.id}`, cover: album.cover }),
-    pool(tracks, 3, async (song) => {
-      const sound = song.previewUrl ? await analyzePreview(song.previewUrl, () => {}, deadline.signal) : null;
-      onTrack(++done, tracks.length);
-      return sound;
-    }),
-  ]).finally(() => clearTimeout(timer));
-  return buildAlbumDna({
-    album: { id: album.id, title: album.title, artist: album.artist },
-    tracks: tracks.map((song, i) => ({ title: song.title, duration: song.durationMs / 1000 || 200, sound: sounds[i] })),
-    palette,
-  });
 }

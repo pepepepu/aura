@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { forgeAlbumDna, forgeDna, loadPalette, searchSongs } from "../src/services/music";
+import { getSongs, hearSong, loadPalette, measureSong, searchSongs } from "../src/services/music";
 import { paletteFromPixels } from "../src/core/palette";
 
 const fallback = paletteFromPixels([]);
@@ -50,7 +50,6 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("Image", FakeImage);
   vi.stubGlobal("document", fakeDocument);
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
   coverMode = "ok";
   coverRequests = 0;
 });
@@ -105,24 +104,49 @@ describe("paleta da capa", () => {
   });
 });
 
-describe("análise com serviços travados", () => {
-  it("conclui a música e mantém a paleta já exibida", async () => {
-    coverMode = "error";
-    await loadPalette(song("p3"));
-    coverMode = "ok";
-    fetchMock.mockImplementation(hangUntilAborted);
-    const job = forgeDna(song("p3"));
-    await vi.advanceTimersByTimeAsync(15_000);
-    expect((await job).rings.length).toBeGreaterThan(0);
-    expect(coverRequests).toBe(1);
+describe("leitura com serviços lentos", () => {
+  it("usa a duração do catálogo sem consultar a letra", async () => {
+    await expect(measureSong(song("m1"))).resolves.toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("conclui um álbum longo dentro do limite total", async () => {
+  it("desiste da letra em quatro segundos quando falta a duração", async () => {
     fetchMock.mockImplementation(hangUntilAborted);
-    const tracks = Array.from({ length: 40 }, (_, i) => song(`t${i}`));
-    const job = forgeAlbumDna({ id: "a1", title: "Disco", artist: "Aura", cover: tracks[0].cover }, tracks);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect((await job).kind).toBe("album");
+    let seconds: number | null = null;
+    void measureSong({ ...song("m2"), durationMs: 0 }).then((value) => (seconds = value));
+    await vi.advanceTimersByTimeAsync(3_900);
+    expect(seconds).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(seconds).toBe(210);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("aproveita a duração informada pela letra", async () => {
+    fetchMock.mockResolvedValue(Response.json({ found: true, instrumental: false, duration: 187, synced: null }));
+    await expect(measureSong({ ...song("m3"), durationMs: 0 })).resolves.toBe(187);
+  });
+
+  it("segue sem o som quando a prévia trava, falha ou não existe", async () => {
+    fetchMock.mockImplementation(hangUntilAborted);
+    const job = hearSong(song("s1"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(job).resolves.toBeNull();
+    fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
+    await expect(hearSong(song("s1"))).resolves.toBeNull();
+    await expect(hearSong({ id: "s2", previewUrl: null })).resolves.toBeNull();
+  });
+});
+
+describe("músicas por endereço", () => {
+  it("devolve na ordem pedida e marca as ausentes", async () => {
+    fetchMock.mockResolvedValue(Response.json({ songs: [song("12"), song("11")] }));
+    const songs = await getSongs(["11", "99", "12"]);
+    expect(songs.map((item) => item?.id ?? null)).toEqual(["11", null, "12"]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("/api/songs?ids=11,99,12");
+  });
+
+  it("diferencia falha de conexão de ausência", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 502 }));
+    await expect(getSongs(["11"])).rejects.toThrow("Falha ao carregar a música");
   });
 });

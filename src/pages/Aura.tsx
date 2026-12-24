@@ -1,122 +1,107 @@
-import { useEffect, useLayoutEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { parseRitualIds } from "../core/aura";
-import type { Album, Song } from "../core/song";
-import { getAlbum, getSong } from "../services/music";
-import { HOME, settleAtmosphere } from "../ui/atmosphere";
-import { DnaStage } from "./DnaStage";
-import { Search, type Origin } from "./Search";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Route, Routes, useLocation, useNavigate, type Location } from "react-router-dom";
+import type { AuraField as AuraFieldModel } from "../core/aura";
+import type { Song } from "../core/song";
+import { auraSession, readTarget, useAura } from "../services/aura";
+import { homeStore } from "../services/home";
+import { preview } from "../services/preview";
+import { auraPath } from "../services/share";
+import { tintAtmosphere } from "../ui/atmosphere";
+import { AuraField, type AuraPulse } from "../ui/AuraField";
+import { filmTexture } from "../ui/film";
+import { condense, dissolve } from "../ui/passage";
+import { useListening } from "../ui/useListening";
+import Legal from "./Legal";
+import { Reading } from "./Reading";
+import { Search } from "./Search";
 
-interface NavState {
-  song?: Song;
-  origin?: Origin;
-  auto?: boolean;
+interface Arrival {
+  songs?: Song[];
 }
 
-function albumAsSong(album: Album, tracks: Song[]): Song {
-  return {
-    id: `album-${album.id}`,
-    title: album.title,
-    artist: album.artist,
-    album: album.title,
-    cover: album.cover,
-    genre: "",
-    previewUrl: tracks.find((t) => t.previewUrl)?.previewUrl ?? null,
-    durationMs: tracks.reduce((sum, t) => sum + t.durationMs, 0),
-  };
-}
-
-function AlbumRoute({ id }: { id: string }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const auto = Boolean((location.state as NavState | null)?.auto);
-  const [data, setData] = useState<{ album: Album; songs: Song[] } | null | undefined>(undefined);
-
-  useEffect(() => {
-    let alive = true;
-    getAlbum(id)
-      .then((d) => alive && setData(d))
-      .catch(() => alive && setData(null));
-    return () => {
-      alive = false;
-    };
-  }, [id]);
-
-  if (data === undefined) return <main className="screen center-note" aria-busy="true" />;
-  if (data === null) return <NotFound />;
-  return (
-    <DnaStage
-      key={`album-${id}`}
-      song={albumAsSong(data.album, data.songs)}
-      album={{ album: data.album, tracks: data.songs }}
-      auto={auto}
-      onBack={() => navigate("/")}
-    />
-  );
-}
-
-function NotFound() {
-  return (
-    <main className="screen center-note">
-      <p>Não encontrei essa música.</p>
-      <Link className="link" to="/">
-        buscar outra
-      </Link>
-    </main>
-  );
-}
-
-function RitualRoute({ value }: { value: string }) {
-  const ids = parseRitualIds(value);
-  useLayoutEffect(() => settleAtmosphere(HOME), []);
-  return (
-    <main className="screen center-note">
-      <h1 className="ritual-title">{ids ? "Seu ritual está guardado" : "Esse ritual não existe"}</h1>
-      <p>{ids ? "As três músicas já estão reunidas. A leitura da sua aura chega em breve." : "O endereço precisa de três músicas diferentes."}</p>
-      <Link className="touch-link" to="/">
-        {ids ? "Voltar ao ritual" : "Voltar ao início"}
-      </Link>
-    </main>
-  );
-}
+const readHomeField = () => homeStore.getState().field;
+const songsOf = (location: Location) => (location.state as Arrival | null)?.songs ?? [];
 
 export default function Aura() {
-  const { id, albumId, ritualIds } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
-  const state = (location.state ?? {}) as NavState;
-  const fromState = state.song && state.song.id === id ? state.song : null;
-  const [loaded, setLoaded] = useState<{ id: string; song: Song | null } | null>(null);
+  const navigate = useNavigate();
+  const [shown, setShown] = useState(location);
+  const [pulse, setPulse] = useState<AuraPulse | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const filmRef = useRef<HTMLDivElement>(null);
+  const arrivedRef = useRef(shown.pathname);
+  const target = useMemo(() => readTarget(location.pathname), [location.pathname]);
+  const session = useAura();
+  const homeField = useSyncExternalStore(homeStore.subscribe, readHomeField, readHomeField);
+  const listening = useListening();
 
-  useEffect(() => {
-    if (!id || fromState) return;
-    let alive = true;
-    getSong(id)
-      .then((song) => alive && setLoaded({ id, song }))
-      .catch(() => alive && setLoaded({ id, song: null }));
-    return () => {
-      alive = false;
-    };
-  }, [id, fromState]);
+  const [field, setField] = useState<AuraFieldModel>(homeField);
+  const wanted = target ? (session.key === target.key ? session.field : null) : location.pathname === "/" ? homeField : null;
+  if (wanted && wanted !== field) setField(wanted);
 
-  if (albumId) return <AlbumRoute id={albumId} />;
-  if (ritualIds) return <RitualRoute value={ritualIds} />;
+  const sound = useMemo(() => {
+    const { aura, songs } = session;
+    const index = songs.findIndex((song) => song.previewUrl && song.previewUrl === listening.url);
+    return aura?.tracks[index] ?? null;
+  }, [session, listening.url]);
 
-  if (!id) {
-    return <Search onPick={(song, origin) => navigate(`/dna/${song.id}`, { state: { song, origin } satisfies NavState })} onReveal={navigate} />;
-  }
+  useLayoutEffect(() => {
+    if (filmRef.current) filmRef.current.style.backgroundImage = filmTexture();
+  }, []);
 
-  const song = fromState ?? (loaded?.id === id ? loaded.song : undefined);
-  if (song === undefined) return <main className="screen center-note" aria-busy="true" />;
-  if (song === null) return <NotFound />;
+  useLayoutEffect(() => {
+    if (target) {
+      if (preview.url && !songsOf(location).some((song) => song.previewUrl === preview.url)) preview.stop(0.6);
+      auraSession.open(target, songsOf(location));
+      return;
+    }
+    auraSession.close();
+    preview.stop(0.6);
+  }, [target, location]);
+
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    if (!page || location.key === shown.key) return;
+    if (location.pathname === shown.pathname) {
+      setShown(location);
+      condense(page);
+      return;
+    }
+    return dissolve(page, () => setShown(location));
+  }, [location, shown]);
+
+  useLayoutEffect(() => {
+    if (arrivedRef.current === shown.pathname) return;
+    arrivedRef.current = shown.pathname;
+    if (pageRef.current) condense(pageRef.current);
+  }, [shown.pathname]);
+
+  useEffect(() => () => preview.stop(0), []);
+
+  const open = useCallback(
+    (songs: Song[], origin: Element) => {
+      const { left, top, width, height } = origin.getBoundingClientRect();
+      setPulse({ x: (left + width / 2) / window.innerWidth, y: (top + height / 2) / window.innerHeight });
+      preview.play(songs.find((song) => song.previewUrl)?.previewUrl ?? null);
+      navigate(auraPath(songs.map((song) => song.id)), { state: { songs } satisfies Arrival });
+    },
+    [navigate],
+  );
+
   return (
-    <DnaStage
-      key={song.id}
-      song={song}
-      origin={fromState ? state.origin : undefined}
-      auto={Boolean(fromState)}
-      onBack={() => navigate("/")}
-      onAlbum={(albumId) => navigate(`/album/${albumId}`, { state: { auto: true } satisfies NavState })}
-    />
+    <div className="sky">
+      <div className="sky-field">
+        <AuraField field={field} pulse={pulse} sound={sound} getAudioTime={preview.getTime} onTint={tintAtmosphere} />
+      </div>
+      <div ref={pageRef} className="page" inert={location.pathname !== shown.pathname}>
+        <Routes location={shown}>
+          <Route path="/" element={<Search onPick={open} />} />
+          <Route path="/musica/:id" element={<Reading key={shown.pathname} />} />
+          <Route path="/ritual/:ids" element={<Reading key={shown.pathname} />} />
+          <Route path="/privacidade" element={<Legal />} />
+        </Routes>
+      </div>
+      <div ref={filmRef} className="sky-film" aria-hidden="true" />
+    </div>
   );
 }

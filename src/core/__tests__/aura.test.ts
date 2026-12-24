@@ -91,33 +91,60 @@ function expectAlive({ field }: Aura) {
   }
 }
 
+const MAX_READING = 140;
+
 describe("aura de uma música", () => {
   it("é determinística", () => {
     expect(JSON.stringify(buildTrackAura(makeTrack("101")))).toBe(JSON.stringify(buildTrackAura(makeTrack("101"))));
   });
 
-  it("entrega uma leitura completa e concisa", () => {
+  it("entrega número, arquétipo e uma leitura breve", () => {
     for (const [id, sound] of [["1", CALM], ["2", FIERCE], ["3", makeSound()], ["4", null]] as const) {
       const { symbols } = buildTrackAura(makeTrack(id, sound));
       expect(ANGEL_NUMBERS).toContain(symbols.number);
-      expect(symbols.meaning.length).toBeGreaterThan(10);
+      expect(Object.keys(symbols).sort()).toEqual(["archetype", "number", "reading"]);
       const words = symbols.archetype.split(" ").length;
       expect(words).toBeGreaterThanOrEqual(2);
       expect(words).toBeLessThanOrEqual(3);
       const sentences = symbols.reading.match(/[.!?](\s|$)/g) ?? [];
-      expect(sentences.length).toBeGreaterThanOrEqual(2);
-      expect(sentences.length).toBeLessThanOrEqual(3);
-      expect(new Set(symbols.traits.map((trait) => trait.label)).size).toBe(3);
+      expect(sentences).toHaveLength(2);
+      expect(symbols.reading.length).toBeLessThanOrEqual(MAX_READING);
       expect(JSON.stringify(symbols)).not.toMatch(/undefined|NaN/);
     }
   });
 
-  it("traduz perfis opostos em atmosferas e movimentos opostos", () => {
+  it("mantém a leitura curta em qualquer combinação de som, capa e encontro", () => {
+    const random = seeded(2024);
+    const readings = new Set<string>();
+    for (let i = 0; i < 700; i++) {
+      const sound = () =>
+        random() < 0.2
+          ? null
+          : makeSound({
+              bands: { bass: 0.5 + random() * 0.5, mid: 0.5 + random() * 0.5, treble: random() },
+              brightness: 0.8 + random() * 0.2,
+              texture: random(),
+              dynamics: random(),
+              density: random(),
+              pulse: random() < 0.3 ? 0 : 60 + random() * 110,
+              pulseConfidence: random(),
+            });
+      const track = (n: number) => makeTrack(String(9000 + i * 3 + n), sound(), solidPalette([hslToHex({ h: random() * 360, s: random(), l: random() }), 200]));
+      const { reading } = i % 2 ? buildTrackAura(track(0)).symbols : buildRitualAura([track(0), track(1), track(2)]).symbols;
+      expect(reading.length).toBeLessThanOrEqual(MAX_READING);
+      expect(reading.length).toBeGreaterThan(35);
+      expect(reading.match(/\.(\s|$)/g)).toHaveLength(2);
+      readings.add(reading);
+    }
+    expect(readings.size).toBeGreaterThan(300);
+  });
+
+  it("traduz perfis opostos em leituras e movimentos opostos", () => {
     const calm = buildTrackAura(makeTrack("7", CALM));
     const fierce = buildTrackAura(makeTrack("7", FIERCE));
-    expect(calm.symbols.atmosphereLabel).toContain("à meia-luz");
-    expect(fierce.symbols.atmosphereLabel).toContain("em luz aberta");
-    expect(fierce.symbols.atmosphereLabel).toContain("em movimento");
+    expect(calm.symbols.archetype).toMatch(/Madrugada|Repouso|Inverno|Segredo/);
+    expect(fierce.symbols.archetype).toMatch(/Festa|Meio-Dia|Ouro|Verão/);
+    expect(fierce.symbols.reading).not.toBe(calm.symbols.reading);
     for (const name of ["breathRate", "driftSpeed", "turbulence", "glow", "grain"] as const) {
       expect(fierce.field.motion[name]).toBeGreaterThan(calm.field.motion[name]);
     }
@@ -146,9 +173,8 @@ describe("aura de uma música", () => {
     const aura = buildTrackAura(makeTrack("11", null));
     expect(aura).toMatchObject({ source: "seed", audioCoverage: 0 });
     expect(aura.field.frames).toEqual([]);
-    expect(aura.symbols.reading).toMatch(/não pôde ser ouvido|Sem prévia|em silêncio/);
-    expect(aura.symbols.reading).not.toMatch(/grave|agudo|harmonia/i);
-    expect(aura.symbols.atmosphereLabel).toContain("em silêncio");
+    expect(aura.symbols.reading).toMatch(/^(Há calor|Os tons|Há água|São tons|A cor)/);
+    expect(aura.symbols.reading).not.toMatch(/grave|agudo|\bsom\b/i);
     expect(buildTrackAura(makeTrack("11"))).toMatchObject({ source: "audio", audioCoverage: 1 });
     expect(buildTrackAura(makeTrack("11", makeSound({ frames: [] }))).source).toBe("seed");
   });
@@ -270,7 +296,8 @@ describe("ritual de três músicas", () => {
     expect(apart.relation?.kind).toBe("contrast");
     expect(together.relation!.affinity).toBeGreaterThan(apart.relation!.affinity);
     expect(together.symbols.reading).not.toBe(apart.symbols.reading);
-    expect(apart.symbols.traits[2].label).toBe("Encontro");
+    expect(together.symbols.reading).toMatch(/mesma língua|mesma coisa|mesmo abraço/);
+    expect(apart.symbols.reading).toMatch(/discordam|três climas|atrito/);
   });
 
   it("descreve o percurso entre a primeira e a última escolha", () => {
@@ -298,8 +325,7 @@ describe("ritual de três músicas", () => {
     expect(partial.source).toBe("partial");
     expect(partial.audioCoverage).toBeCloseTo(2 / 3, 6);
     expect(partial.tracks.map((track) => track.source)).toEqual(["audio", "seed", "audio"]);
-    expect(partial.symbols.reading).toContain("Uma das três ficou em silêncio");
-    expect(buildRitualAura([a, mute(b), mute(c)]).symbols.reading).toContain("Duas das três ficaram em silêncio");
+    expect(buildRitualAura([a, mute(b), mute(c)]).source).toBe("partial");
     const silent = buildRitualAura([mute(a), mute(b), mute(c)]);
     expect(silent).toMatchObject({ source: "seed", audioCoverage: 0 });
     expect(silent.field.frames).toEqual([]);
