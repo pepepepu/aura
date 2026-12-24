@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { gsap } from "gsap";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Aura } from "../core/aura";
+import { CARD, type CardFace } from "../core/cardLayout";
 import type { CardRenderer } from "../core/cardRender";
 import type { Song } from "../core/song";
 import { createCardStage, prepareCard, type CardStage } from "../services/card";
@@ -10,12 +12,13 @@ import { condense } from "./passage";
 interface ShareSheetProps {
   aura: Aura;
   songs: readonly Song[];
+  hues?: readonly string[];
   onClose: () => void;
 }
 
 interface ShareActionsProps {
   state: ShareState;
-  flow: Pick<ShareFlow, "video" | "setMode" | "act" | "cancel">;
+  flow: Pick<ShareFlow, "video" | "setMode" | "setFace" | "act" | "cancel">;
   ready: boolean;
   shares: boolean;
 }
@@ -25,27 +28,47 @@ const MODES: { id: ShareMode; label: string }[] = [
   { id: "video", label: "Vídeo" },
 ];
 
-function actionOf({ mode, phase, videoUrl }: ShareState, shares: boolean): string {
+const SIDES: { id: CardFace; label: string }[] = [
+  { id: "front", label: "Frente" },
+  { id: "back", label: "Verso" },
+];
+
+const SECONDS = CARD.seconds.toLocaleString("pt-BR");
+
+const otherSide = (face: CardFace): CardFace => (face === "front" ? "back" : "front");
+
+function actionOf({ mode, face, phase, videoUrl }: ShareState, shares: boolean): string {
   if (phase === "rendering") return "Gerando…";
   if (phase === "delivering") return shares ? "Abrindo…" : "Baixando…";
-  if (mode === "image") return shares ? "Compartilhar imagem" : "Baixar imagem";
+  if (mode === "image") return face === "front" ? "Salvar frente" : "Salvar verso";
   if (videoUrl) return shares ? "Salvar / Compartilhar" : "Baixar vídeo";
   return "Gerar vídeo";
 }
 
 export function ShareActions({ state, flow, ready, shares }: ShareActionsProps) {
-  const { mode, phase, progress, message, failed } = state;
+  const { mode, face, phase, progress, message, failed } = state;
   const recording = phase === "recording";
   const muted = mode === "video" && !flow.video;
-  const detail = mode === "image" ? "PNG · 1080 × 1920" : `${(flow.video?.extension ?? "vídeo").toUpperCase()} · 6 s · sem som`;
+  const detail = mode === "image" ? "PNG · 1080 × 1920" : `${(flow.video?.extension ?? "vídeo").toUpperCase()} · ${SECONDS} s · sem som`;
   return (
     <div className="share-panel">
-      <div className="share-modes" role="group" aria-label="Formato">
-        {MODES.map(({ id, label }) => (
-          <button key={id} type="button" className="share-mode" aria-pressed={mode === id} disabled={phase !== "rest"} onClick={() => flow.setMode(id)}>
-            <span>{label}</span>
-          </button>
-        ))}
+      <div className="share-choices">
+        <div className="share-modes" role="group" aria-label="Formato">
+          {MODES.map(({ id, label }) => (
+            <button key={id} type="button" className="share-mode" aria-pressed={mode === id} disabled={phase !== "rest"} onClick={() => flow.setMode(id)}>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {mode === "image" && (
+          <div className="share-modes share-sides" role="group" aria-label="Lado do cartão">
+            {SIDES.map(({ id, label }) => (
+              <button key={id} type="button" className="share-mode" aria-pressed={face === id} disabled={phase !== "rest"} onClick={() => flow.setFace(id)}>
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {!muted && <p className="micro share-detail">{detail}</p>}
       {muted ? (
@@ -69,9 +92,12 @@ export function ShareActions({ state, flow, ready, shares }: ShareActionsProps) 
   );
 }
 
-export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
+export function ShareSheet({ aura, songs, hues, onClose }: ShareSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const leafRef = useRef<HTMLDivElement>(null);
+  const sheenRef = useRef<HTMLSpanElement>(null);
+  const shownRef = useRef<CardFace>("front");
   const stageRef = useRef<CardStage | null>(null);
   const [renderer, setRenderer] = useState<CardRenderer | null>(null);
   const [broken, setBroken] = useState(false);
@@ -81,12 +107,12 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
     createShareFlow({
       name: fileNameOf(aura.symbols.number, aura.symbols.archetype),
       video: videoFormat(),
-      renderImage: () => stageRef.current!.toPng(),
+      renderImage: (face) => stageRef.current!.toPng(face),
       recordVideo: (options) => stageRef.current!.record(options),
     }),
   );
   const state = useSyncExternalStore(flow.subscribe, flow.getState, flow.getState);
-  const { mode, phase, videoUrl } = state;
+  const { mode, face, phase, videoUrl } = state;
 
   useLayoutEffect(() => {
     if (sheetRef.current) condense(sheetRef.current);
@@ -106,7 +132,7 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
   useEffect(() => {
     let current = true;
     let made: CardRenderer | null = null;
-    prepareCard(aura, songs).then(
+    prepareCard(aura, songs, hues).then(
       (card) => {
         if (!current) return card.dispose();
         made = card;
@@ -121,7 +147,7 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
       made?.dispose();
       setRenderer(null);
     };
-  }, [aura, songs, attempt]);
+  }, [aura, songs, hues, attempt]);
 
   useLayoutEffect(() => {
     if (!renderer || !canvasRef.current) return;
@@ -135,10 +161,37 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
 
   useLayoutEffect(() => {
     const stage = stageRef.current;
-    if (!renderer || !stage || phase !== "rest" || videoUrl) return;
-    if (mode === "video" && flow.video && !reducedMotion()) stage.animate();
-    else stage.still();
+    if (!renderer || !stage || phase === "recording" || videoUrl) return;
+    if (mode === "video") stage.rehearse(reducedMotion() || !flow.video);
+    else stage.show(shownRef.current, reducedMotion());
   }, [renderer, mode, phase, videoUrl, flow]);
+
+  const land = useCallback((next: CardFace) => {
+    shownRef.current = next;
+    stageRef.current?.show(next, reducedMotion());
+  }, []);
+
+  useLayoutEffect(() => {
+    if (shownRef.current === face) return;
+    const leaf = leafRef.current;
+    const sheen = sheenRef.current;
+    if (!leaf || !sheen || reducedMotion()) return land(face);
+    const turn = gsap.timeline();
+    turn
+      .set(leaf, { willChange: "transform" })
+      .to(leaf, { rotationY: -4, duration: 0.12, ease: "sine.out" })
+      .to(leaf, { rotationY: 90, duration: 0.34, ease: "sine.in" })
+      .to(sheen, { opacity: 0.5, duration: 0.34, ease: "sine.in" }, "<")
+      .call(() => land(face))
+      .set(leaf, { rotationY: -90 })
+      .set(sheen, { backgroundColor: "#fff", opacity: 0.14 })
+      .to(leaf, { rotationY: 0, duration: 0.56, ease: "power2.out", clearProps: "transform,willChange" })
+      .to(sheen, { opacity: 0, duration: 0.46, ease: "sine.out", clearProps: "opacity,backgroundColor" }, "<");
+    return () => {
+      turn.kill();
+      gsap.set([leaf, sheen], { clearProps: "transform,willChange,opacity,backgroundColor" });
+    };
+  }, [face, land]);
 
   return (
     <div ref={sheetRef} className="share" role="dialog" aria-modal="true" aria-label="Compartilhar aura">
@@ -150,7 +203,7 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
       <div className="share-stage" aria-busy={!renderer && !broken}>
         {broken ? (
           <div className="failure" role="alert">
-            <p>O card não carregou. Confira sua conexão.</p>
+            <p>O cartão não carregou. Confira sua conexão.</p>
             <button
               type="button"
               className="text-button is-main"
@@ -164,8 +217,12 @@ export function ShareSheet({ aura, songs, onClose }: ShareSheetProps) {
           </div>
         ) : (
           <>
-            <canvas ref={canvasRef} className="share-card" hidden={videoUrl !== null || !renderer} role="img" aria-label={`Card da aura ${aura.symbols.number}, ${aura.symbols.archetype}`} />
-            {videoUrl && <video className="share-card" src={videoUrl} loop muted playsInline autoPlay={!reducedMotion()} controls={reducedMotion()} aria-label="Vídeo do card" />}
+            <div ref={leafRef} className="share-card" data-scene={mode} hidden={videoUrl !== null || !renderer}>
+              <canvas ref={canvasRef} role="img" aria-label={mode === "video" ? "Prévia do cartão virando" : `${face === "front" ? "Frente" : "Verso"} do cartão ${aura.symbols.number}, ${aura.symbols.archetype}`} />
+              <span ref={sheenRef} className="share-sheen" aria-hidden="true" />
+              {mode === "image" && <button type="button" className="share-turn" disabled={phase !== "rest"} aria-label={face === "front" ? "Virar para o verso" : "Virar para a frente"} onClick={() => flow.setFace(otherSide(face))} />}
+            </div>
+            {videoUrl && <video className="share-card" data-scene="video" src={videoUrl} loop muted playsInline autoPlay={!reducedMotion()} controls={reducedMotion()} aria-label="Vídeo do cartão" />}
             {!renderer && <span className="waiting-thread" aria-hidden="true" />}
           </>
         )}

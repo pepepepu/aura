@@ -2,13 +2,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTrackAura } from "../src/core/aura";
 import { paletteFromPixels } from "../src/core/palette";
+import type { CardFace } from "../src/core/cardLayout";
 import { createShareFlow, deliverFile, fileNameOf, videoFormat, type Delivery, type ShareState } from "../src/services/share";
 import { ShareActions, ShareSheet } from "../src/ui/ShareSheet";
 
 const PNG = () => new Blob(["png"], { type: "image/png" });
 const MP4 = () => new Blob(["mp4"], { type: "video/mp4" });
 
-const renderImage = vi.fn<() => Promise<Blob>>();
+const renderImage = vi.fn<(face: CardFace) => Promise<Blob>>();
 const recordVideo = vi.fn<(options: { signal: AbortSignal; onProgress: (progress: number) => void }) => Promise<Blob>>();
 const deliver = vi.fn<(file: File, url: string) => Promise<Delivery>>();
 const alive = new Set<string>();
@@ -53,10 +54,33 @@ describe("exportação da imagem", () => {
     await Promise.all(jobs);
     expect(renderImage).toHaveBeenCalledTimes(1);
     expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver.mock.calls[0][0]).toMatchObject({ name: "aura-333-romã.png", type: "image/png" });
+    expect(deliver.mock.calls[0][0]).toMatchObject({ name: "aura-333-romã-frente.png", type: "image/png" });
     expect(flow.getState()).toMatchObject({ phase: "rest", message: "Baixado", failed: false });
     await flow.act();
     expect(renderImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("exporta a face que está à vista e descarta a anterior", async () => {
+    const flow = makeFlow();
+    await flow.act();
+    flow.setFace("back");
+    expect(alive.size).toBe(0);
+    expect(flow.getState()).toMatchObject({ face: "back", message: null });
+    await flow.act();
+    expect(renderImage.mock.calls.map(([face]) => face)).toEqual(["front", "back"]);
+    expect(deliver.mock.calls[1][0]).toMatchObject({ name: "aura-333-romã-verso.png" });
+    expect(alive.size).toBe(1);
+  });
+
+  it("não vira o cartão no meio de uma exportação nem no modo vídeo", async () => {
+    const flow = makeFlow();
+    const job = flow.act();
+    flow.setFace("back");
+    expect(flow.getState().face).toBe("front");
+    await job;
+    flow.setMode("video");
+    flow.setFace("back");
+    expect(flow.getState().face).toBe("front");
   });
 
   it("mantém o arquivo vivo até trocar de modo ou fechar, sem prazo curto", async () => {
@@ -121,7 +145,7 @@ describe("exportação do vídeo", () => {
     flow.setMode("video");
     const job = flow.act();
     flow.setMode("image");
-    expect(flow.getState()).toMatchObject({ mode: "video", phase: "recording" });
+    expect(flow.getState()).toMatchObject({ mode: "video", face: "front", phase: "recording" });
     flow.cancel();
     await job;
     expect(aborted).toBe(true);
@@ -191,14 +215,28 @@ describe("entrega do arquivo", () => {
 
 describe("janela de compartilhamento", () => {
   const aura = buildTrackAura({ song: { id: "1", title: "Oceano", artist: "Djavan" }, duration: 200, sound: null, palette: paletteFromPixels([]) });
-  const state: ShareState = { mode: "video", phase: "recording", progress: 0.42, videoUrl: null, message: null, failed: false };
+  const state: ShareState = { mode: "video", face: "front", phase: "recording", progress: 0.42, videoUrl: null, message: null, failed: false };
 
   it("se anuncia como diálogo, com saída e formatos nomeados", () => {
     const markup = renderToStaticMarkup(<ShareSheet aura={aura} songs={[]} onClose={() => undefined} />);
     expect(markup).toMatch(/role="dialog" aria-modal="true" aria-label="Compartilhar aura"/);
     expect(markup.indexOf("← Fechar")).toBeLessThan(markup.indexOf("Imagem"));
     expect(markup).toContain('role="group" aria-label="Formato"');
-    expect(markup).toMatch(/disabled=""><span>Baixar imagem/);
+    expect(markup).toMatch(/disabled=""><span>Salvar frente/);
+  });
+
+  it("oferece as duas faces e diz qual será salva", () => {
+    const rest: ShareState = { ...state, mode: "image", phase: "rest", progress: 0 };
+    const front = renderToStaticMarkup(<ShareActions state={rest} flow={makeFlow()} ready shares />);
+    expect(front).toContain('role="group" aria-label="Lado do cartão"');
+    expect(front).toMatch(/aria-pressed="true"><span>Frente/);
+    expect(front).toContain("Salvar frente");
+    const back = renderToStaticMarkup(<ShareActions state={{ ...rest, face: "back" }} flow={makeFlow()} ready shares={false} />);
+    expect(back).toMatch(/aria-pressed="true"><span>Verso/);
+    expect(back).toContain("Salvar verso");
+    const sheet = renderToStaticMarkup(<ShareSheet aura={aura} songs={[]} onClose={() => undefined} />);
+    expect(sheet).toMatch(/<button[^>]*class="share-turn"[^>]*aria-label="Virar para o verso"/);
+    expect(sheet).toContain(`aria-label="Frente do cartão ${aura.symbols.number}, ${aura.symbols.archetype}"`);
   });
 
   it("mostra o progresso, permite cancelar e trava a troca de formato", () => {
@@ -207,7 +245,9 @@ describe("janela de compartilhamento", () => {
     expect(markup).toContain('aria-valuenow="42"');
     expect(markup).toContain("Cancelar");
     expect(markup.match(/disabled=""/g)).toHaveLength(2);
+    expect(markup).not.toContain("Verso");
     const done = renderToStaticMarkup(<ShareActions state={{ ...state, phase: "rest", videoUrl: "blob:1" }} flow={makeFlow()} ready shares />);
     expect(done).toContain("Salvar / Compartilhar");
+    expect(done).toContain("MP4 · 8,5 s · sem som");
   });
 });

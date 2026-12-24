@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SoundProfile } from "../core/analysis";
+import { trueLight } from "../core/chroma";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, parseRitualIds, parseSynastryIds, type Aura, type AuraField, type AuraTrackInput } from "../core/aura";
 import type { Palette } from "../core/palette";
 import type { Song } from "../core/song";
@@ -13,6 +14,7 @@ export interface AuraState {
   songs: Song[];
   aura: Aura | null;
   field: AuraField | null;
+  hues: string[];
 }
 
 export interface AuraTarget {
@@ -27,7 +29,7 @@ interface AuraDependencies {
   measure: (song: Song, signal: AbortSignal) => Promise<number>;
 }
 
-const CLOSED: AuraState = { key: null, status: "closed", songs: [], aura: null, field: null };
+const CLOSED: AuraState = { key: null, status: "closed", songs: [], aura: null, field: null, hues: [] };
 const SONG_ID = /^[1-9]\d{0,14}$/;
 const MAX_KEPT = 12;
 
@@ -95,11 +97,13 @@ export function createAuraSession({ findSongs, readPalette, hear, measure }: Aur
     const palettes = await palettesJob;
     if (signal.aborted) return;
     const inputs = found.map(({ id, title, artist, durationMs }, i): AuraTrackInput => ({ song: { id, title, artist }, duration: durationMs / 1000, sound: null, palette: palettes[i] }));
-    update({ ...state, field: build(inputs).field });
+    const { field } = build(inputs);
+    const hues = palettes.map(({ dominant }) => trueLight(dominant, field.polarity));
+    update({ ...state, field, hues });
     const [sounds, durations] = await Promise.all([soundsJob, durationsJob]);
     if (signal.aborted) return;
     const aura = build(inputs.map((input, i) => ({ ...input, sound: sounds[i], duration: durations[i] })));
-    const finished: AuraState = { key, status: "ready", songs: found, aura, field: aura.field };
+    const finished: AuraState = { key, status: "ready", songs: found, aura, field: aura.field, hues };
     if (found.every((song, i) => !song.previewUrl || sounds[i])) {
       kept.set(key, finished);
       if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);

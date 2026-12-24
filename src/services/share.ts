@@ -1,3 +1,5 @@
+import type { CardFace } from "../core/cardLayout";
+
 export function auraPath(ids: readonly string[]): string {
   return `/${["musica", "sinastria", "ritual"][ids.length - 1]}/${ids.join("-")}`;
 }
@@ -40,6 +42,7 @@ export type Delivery = "shared" | "saved" | "cancelled" | "blocked";
 
 export interface ShareState {
   mode: ShareMode;
+  face: CardFace;
   phase: SharePhase;
   progress: number;
   videoUrl: string | null;
@@ -55,12 +58,14 @@ export interface VideoFormat {
 interface ShareDependencies {
   name: string;
   video: VideoFormat | null;
-  renderImage: () => Promise<Blob>;
+  renderImage: (face: CardFace) => Promise<Blob>;
   recordVideo: (options: { signal: AbortSignal; onProgress: (progress: number) => void }) => Promise<Blob>;
   deliver?: (file: File, url: string) => Promise<Delivery>;
   createUrl?: (file: File) => string;
   revokeUrl?: (url: string) => void;
 }
+
+const FACE_NAMES: Record<CardFace, string> = { front: "frente", back: "verso" };
 
 const VIDEO_TYPES: VideoFormat[] = [
   ...["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.4D0028", "video/mp4;codecs=avc1", "video/mp4"].map((type) => ({ type, extension: "mp4" as const })),
@@ -119,7 +124,7 @@ export function fileNameOf(number: string, archetype: string): string {
 }
 
 export function createShareFlow({ name, video, renderImage, recordVideo, deliver = deliverFile, createUrl = (file) => URL.createObjectURL(file), revokeUrl = (url) => URL.revokeObjectURL(url) }: ShareDependencies) {
-  let state: ShareState = { mode: "image", phase: "rest", progress: 0, videoUrl: null, message: null, failed: false };
+  let state: ShareState = { mode: "image", face: "front", phase: "rest", progress: 0, videoUrl: null, message: null, failed: false };
   let made: { file: File; url: string } | null = null;
   let recording: AbortController | null = null;
   let turn = 0;
@@ -135,9 +140,9 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
     made = null;
   };
 
-  const keep = (blob: Blob, extension: string) => {
+  const keep = (blob: Blob, extension: string, label = name) => {
     discard();
-    const file = new File([blob], `${name}.${extension}`, { type: blob.type });
+    const file = new File([blob], `${label}.${extension}`, { type: blob.type });
     made = { file, url: createUrl(file) };
     return made;
   };
@@ -185,6 +190,11 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
       reset();
       update({ mode, progress: 0, videoUrl: null, message: null, failed: false });
     },
+    setFace(face: CardFace) {
+      if (face === state.face || state.mode !== "image" || state.phase !== "rest") return;
+      reset();
+      update({ face, message: null, failed: false });
+    },
     async act(): Promise<void> {
       if (state.phase !== "rest" || (state.mode === "video" && !video)) return;
       const current = turn;
@@ -194,8 +204,8 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
         else if (made) await send(made, current);
         else {
           update({ phase: "rendering", message: null, failed: false });
-          const blob = await renderImage();
-          if (current === turn) await send(keep(blob, "png"), current);
+          const blob = await renderImage(state.face);
+          if (current === turn) await send(keep(blob, "png", `${name}-${FACE_NAMES[state.face]}`), current);
         }
       } catch {
         if (current !== turn) return;

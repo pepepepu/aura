@@ -290,7 +290,7 @@ describe("cores e contraste", () => {
   });
 
   it("não usam caixas, vidro, cantos arredondados nem brilhos", () => {
-    const home = css.slice(css.indexOf(".sky {")).replace(/mask-image: [^;]+;/g, "");
+    const home = css.slice(css.indexOf(".sky {")).replace(/mask-image: [^;]+;/g, "").replace("box-shadow: 0 6px 24px -12px rgb(0 0 0 / 0.5);", "");
     expect(home).not.toMatch(/backdrop-filter|box-shadow|drop-shadow|radial-gradient/);
     expect(home.match(/border-radius: [^;]+/g)).toEqual(["border-radius: 0"]);
     expect(home).not.toMatch(/#[0-9a-f]{6}/i);

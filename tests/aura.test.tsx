@@ -65,10 +65,10 @@ afterEach(() => {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const open = (path: string, known?: Song[]) => session.open(readTarget(path)!, known);
 const silent = () => new PreviewPlayer({ createAudio: () => ({}) as HTMLAudioElement, createContext: () => null });
-const render = (path: string) =>
+const render = (path: string, staged = false) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
-      <Reading session={session} player={silent()} />
+      <Reading session={session} player={silent()} staged={staged} />
     </MemoryRouter>,
   );
 
@@ -130,7 +130,8 @@ describe("tela da aura", () => {
     open("/musica/11", SONGS);
     await flush();
     const markup = render("/musica/11");
-    expect(markup).toContain("Ouvindo por dentro</h1>");
+    expect(markup).toContain("condensando a luz</h1>");
+    expect(markup).toContain('data-bodies="1"');
     expect(markup).toContain(">Faixa 11<");
     expect(markup).toContain('aria-busy="true"');
     expect(markup).not.toContain('role="alert"');
@@ -148,6 +149,42 @@ describe("tela da aura", () => {
     });
     expect(list(null)).not.toContain("Pausar");
     expect(list(null)).toContain('aria-pressed="true" aria-label="01, Faixa 11"');
+  });
+});
+
+describe("interlúdio", () => {
+  it("entra com o número certo de corpos e um rótulo só, e segura a leitura até a fusão", async () => {
+    const labels = { "/musica/11": "condensando a luz", "/sinastria/11-12": "entrelaçando", "/ritual/11-12-13": "reunindo a tríade" };
+    for (const [i, [path, label]] of Object.entries(labels).entries()) {
+      open(path);
+      await flush();
+      expect(session.getState().status).toBe("ready");
+      const markup = render(path, true);
+      expect(markup).toContain(`data-bodies="${i + 1}"`);
+      expect(markup).toContain(`${label}</h1>`);
+      expect(markup).not.toContain("omen-number");
+      expect(markup).not.toContain("Compartilhar");
+      expect(markup.match(/role="status"/g)).toHaveLength(2);
+      expect(render(path)).not.toContain("interlude");
+    }
+  });
+
+  it("entrega à cena uma cor própria para cada música", async () => {
+    open("/sinastria/11-13");
+    await flush();
+    const { hues, field } = session.getState();
+    expect(hues).toHaveLength(2);
+    expect(new Set(hues).size).toBe(2);
+    expect(field).not.toBeNull();
+  });
+
+  it("some quando a busca falha", async () => {
+    findSongs.mockRejectedValueOnce(new Error("rede"));
+    open("/musica/11");
+    await flush();
+    const markup = render("/musica/11", true);
+    expect(markup).toContain("Tentar novamente");
+    expect(markup).not.toContain("interlude");
   });
 });
 

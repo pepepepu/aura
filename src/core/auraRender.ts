@@ -49,7 +49,12 @@ export interface PreparedAura {
   drift: number;
 }
 
+export type AuraWashOptions = Omit<AuraDrawOptions, "grainTime" | "grainSize">;
+export type AuraGrainOptions = Pick<AuraDrawOptions, "width" | "height" | "grainTime" | "grainSize">;
+
 export interface AuraRenderer {
+  wash(ctx: CanvasRenderingContext2D, options: AuraWashOptions): void;
+  grain(ctx: CanvasRenderingContext2D, options: AuraGrainOptions): void;
   draw(ctx: CanvasRenderingContext2D, options: AuraDrawOptions): void;
   dispose(): void;
 }
@@ -350,37 +355,48 @@ export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLC
     return grain;
   };
 
+  const wash = (ctx: CanvasRenderingContext2D, { width, height, time, signal, waves, detail }: AuraWashOptions) => {
+    const size = detailSize(width, height, detail);
+    const target = colorBuffer(size.width, size.height);
+    paintAura(aura, { ...size, time, signal, waves }, target.image.data);
+    target.canvas.getContext("2d")!.putImageData(target.image, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "medium";
+    ctx.drawImage(target.canvas, 0, 0, width, height);
+    ctx.restore();
+  };
+
+  const grain = (ctx: CanvasRenderingContext2D, { width, height, grainTime = 0, grainSize = 1 }: AuraGrainOptions) => {
+    const strength = GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
+    const random = seeded(Math.floor(finite(grainTime) * GRAIN_FPS) + 1);
+    const dx = Math.floor(random() * GRAIN_TILE);
+    const dy = Math.floor(random() * GRAIN_TILE);
+    const scale = Math.max(1, grainSize);
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    ctx.imageSmoothingEnabled = false;
+    ctx.scale(scale, scale);
+    ctx.translate(-dx, -dy);
+    for (const [radiant, share] of [[false, 1 - aura.radiance], [true, aura.radiance]] as const) {
+      const pattern = share > 0.01 ? ctx.createPattern(grainTile(radiant), "repeat") : null;
+      if (!pattern) continue;
+      ctx.globalAlpha = strength * clamp(share);
+      ctx.fillStyle = pattern;
+      ctx.fillRect(dx, dy, width / scale, height / scale);
+    }
+    ctx.restore();
+  };
+
   return {
-    draw(ctx, { width, height, time, signal, waves, detail, grainTime = time, grainSize = 1 }) {
-      if (!(width >= 1) || !(height >= 1)) return;
-      const size = detailSize(width, height, detail);
-      const target = colorBuffer(size.width, size.height);
-      paintAura(aura, { ...size, time, signal, waves }, target.image.data);
-      target.canvas.getContext("2d")!.putImageData(target.image, 0, 0);
-
-      ctx.save();
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "medium";
-      ctx.drawImage(target.canvas, 0, 0, width, height);
-
-      const strength = GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
-      const random = seeded(Math.floor(finite(grainTime) * GRAIN_FPS) + 1);
-      const dx = Math.floor(random() * GRAIN_TILE);
-      const dy = Math.floor(random() * GRAIN_TILE);
-      const scale = Math.max(1, grainSize);
-      ctx.imageSmoothingEnabled = false;
-      ctx.scale(scale, scale);
-      ctx.translate(-dx, -dy);
-      for (const [radiant, share] of [[false, 1 - aura.radiance], [true, aura.radiance]] as const) {
-        const pattern = share > 0.01 ? ctx.createPattern(grainTile(radiant), "repeat") : null;
-        if (!pattern) continue;
-        ctx.globalAlpha = strength * clamp(share);
-        ctx.fillStyle = pattern;
-        ctx.fillRect(dx, dy, width / scale, height / scale);
-      }
-      ctx.restore();
+    wash,
+    grain,
+    draw(ctx, options) {
+      if (!(options.width >= 1) || !(options.height >= 1)) return;
+      wash(ctx, options);
+      grain(ctx, { ...options, grainTime: options.grainTime ?? options.time });
     },
     dispose() {
       for (const canvas of [buffer, ...grains]) if (canvas) canvas.width = canvas.height = 0;

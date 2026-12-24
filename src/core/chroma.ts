@@ -105,6 +105,14 @@ function expose({ l, c, h }: Oklch, polarity: Polarity): string {
   return hex;
 }
 
+export function trueLight(hex: string, polarity: Polarity): string {
+  const { c, h } = hexToOklch(hex);
+  const past = wrap(h - DEEP_START) - DEEP_SPAN;
+  const hue = polarity === "deep" && past > 0 ? (past < DEEP_EMBER ? wrap(DEEP_START + DEEP_SPAN) : DEEP_START) : h;
+  const cap = chromaCap(hue, polarity);
+  return expose({ l: polarity === "deep" ? 0.55 : 0.82, c: c < NEUTRAL ? c : clamp(c * 1.15, cap * 0.8, cap), h: hue }, polarity);
+}
+
 export function harmonize(sources: readonly ColorSource[], polarity: Polarity = polarityOf(sources)): Harmony {
   const lights = sources.map(({ hex }) => hexToOklch(hex));
   const rank = lights

@@ -80,3 +80,59 @@ const DRAWINGS: Record<Figure, (plate: Plate) => Stroke[]> = {
 };
 
 export const engravingOf = (plate: Plate): Stroke[] => DRAWINGS[plate.figure](plate);
+
+export const VERSO = { frame: { x: 478, y: 898 }, inner: { x: 456, y: 876 }, medallion: 292, seal: 750 };
+
+const flips = [1, -1];
+const corners = flips.flatMap((x) => flips.map((y) => ({ x, y })));
+
+function versoFrame(): string {
+  const { x, y } = VERSO.inner;
+  const cut = 62;
+  return `M${-x + cut} ${-y}H${x - cut}A${cut} ${cut} 0 0 0 ${x} ${-y + cut}V${y - cut}A${cut} ${cut} 0 0 0 ${x - cut} ${y}H${-x + cut}A${cut} ${cut} 0 0 0 ${-x} ${y - cut}V${-y + cut}A${cut} ${cut} 0 0 0 ${-x + cut} ${-y}Z`;
+}
+
+const SIDE_STARS: Record<1 | 2 | 3, readonly (readonly [number, number])[]> = {
+  1: [[334, 560]],
+  2: [
+    [286, 604],
+    [382, 516],
+  ],
+  3: [
+    [262, 634],
+    [334, 560],
+    [406, 486],
+  ],
+};
+
+export function versoOf({ figure }: Plate): Stroke[] {
+  const { frame, inner, medallion } = VERSO;
+  const bodies = figure === "triad" ? 3 : figure === "vesica" ? 2 : 1;
+  const dome = (radius: number, side: number) => `M${-radius} ${-side * inner.y}A${radius} ${radius} 0 0 ${side > 0 ? 0 : 1} ${radius} ${-side * inner.y}`;
+  const wing = (radius: number, side: number) => `M${side * inner.x} ${-radius}A${radius} ${radius} 0 0 ${side > 0 ? 0 : 1} ${side * inner.x} ${radius}`;
+  const small = (x: number, y: number, size = 1): Stroke => ({ d: STAR, star: true, x, y, scale: size });
+  const orbits = [[546], [546, 470], [546, 494, 442]][bodies - 1];
+  return [
+    { d: `M${-frame.x} ${-frame.y}H${frame.x}V${frame.y}H${-frame.x}Z` },
+    { d: versoFrame() },
+    ...corners.map(({ x, y }) => small(x * (inner.x - 6), y * (inner.y - 6), 1.5)),
+    ...flips.flatMap((side): Stroke[] => [
+      { d: dome(214, side) },
+      { d: dome(226, side) },
+      { d: rays(36, 238, 256, side > 0 ? 0 : 180, 180), y: -side * inner.y },
+      { d: dome(330, side) },
+      { d: wing(96, side) },
+      { d: wing(108, side) },
+      small(side * (inner.x - 44), 0, 1.3),
+      small(0, side * 546, 1.9),
+      { d: `M0 ${side * 524}V${side * (medallion + 44)}` },
+      { d: `M${side * (medallion + 34)} 0H${side * (inner.x - 110)}` },
+    ]),
+    { d: circle(medallion) },
+    { d: circle(medallion + 10) },
+    { d: rays(96, medallion + 18, medallion + 30) },
+    ...orbits.map((reach) => ({ d: ellipse(medallion + 44, reach) })),
+    { d: `M0-546L${inner.x} 0L0 546L${-inner.x} 0Z` },
+    ...corners.flatMap(({ x, y }) => SIDE_STARS[bodies].map(([dx, dy], i) => small(x * dx, y * dy, i % 2 ? 0.8 : 1.2))),
+  ];
+}

@@ -9,6 +9,7 @@ import { preview, type PreviewPlayer } from "../services/preview";
 import { CopyLink } from "../ui/CopyLink";
 import { Engraving, Star } from "../ui/Engraving";
 import { dissolve, unfold } from "../ui/passage";
+import { RevealInterlude } from "../ui/RevealInterlude";
 import { ShareSheet } from "../ui/ShareSheet";
 import { TopBar } from "../ui/TopBar";
 import { TrackList } from "../ui/TrackList";
@@ -17,9 +18,11 @@ import { useListening } from "../ui/useListening";
 interface ReadingProps {
   session?: AuraSession;
   player?: PreviewPlayer;
+  staged?: boolean;
 }
 
-const WAITING_EXIT_SECONDS = 0.28;
+const INTERLUDE_EXIT_SECONDS = 0.55;
+const NO_SONGS: Song[] = [];
 
 interface PathCopy {
   missing: string;
@@ -34,21 +37,21 @@ const COPY: Record<string, PathCopy> = {
     missing: "Essa música não existe",
     hint: "O endereço pode estar incompleto, ou a música saiu do catálogo.",
     subject: "a música",
-    waiting: "Ouvindo por dentro",
+    waiting: "condensando a luz",
     title: null,
   },
   sinastria: {
     missing: "Esse encontro não existe",
     hint: "O endereço precisa de duas músicas diferentes que estejam no catálogo.",
     subject: "as músicas",
-    waiting: "Ouvindo as duas",
+    waiting: "entrelaçando",
     title: "Sinastria",
   },
   ritual: {
     missing: "Esse ritual não existe",
     hint: "O endereço precisa de três músicas diferentes que estejam no catálogo.",
     subject: "as músicas",
-    waiting: "Ouvindo as três",
+    waiting: "reunindo a tríade",
     title: "Ritual de 3",
   },
 };
@@ -64,15 +67,6 @@ function Failure({ state, copy, onRetry }: { state: AuraState; copy: PathCopy; o
         <span>{offline ? "Tentar novamente" : "Voltar à busca"}</span>
       </button>
     </div>
-  );
-}
-
-function Waiting({ label }: { label: string }) {
-  return (
-    <>
-      <h1 className="waiting-title">{label}</h1>
-      <span className="waiting-thread" aria-hidden="true" />
-    </>
   );
 }
 
@@ -111,26 +105,29 @@ function Revealed({ aura, playing }: { aura: Aura; playing: boolean }) {
   );
 }
 
-export function Reading({ session = auraSession, player = preview }: ReadingProps) {
+export function Reading({ session = auraSession, player = preview, staged = true }: ReadingProps) {
   const { pathname } = useLocation();
   const target = readTarget(pathname);
   const live = useAura(session);
   const [kept, setKept] = useState<AuraState | null>(live.key === target?.key ? live : null);
   if (live.key === target?.key && live !== kept) setKept(live);
-  const state = kept ?? { key: null, status: "loading" as const, songs: [], aura: null, field: null };
-  const { status, songs, aura } = state;
+  const state = kept ?? { key: null, status: "loading" as const, songs: NO_SONGS, aura: null, field: null, hues: [] };
+  const { status, songs, aura, field, hues } = state;
   const copy = COPY[pathname.split("/")[1]] ?? COPY.musica;
   const listening = useListening(player);
-  const [open, setOpen] = useState(status === "ready");
+  const [open, setOpen] = useState(status === "ready" && !staged);
+  const [veiled, setVeiled] = useState(!open);
   const mainRef = useRef<HTMLElement>(null);
   const shareRef = useRef<HTMLButtonElement>(null);
   const [sharing, setSharing] = useState(false);
-  const waitingRef = useRef<HTMLDivElement>(null);
+  const interludeRef = useRef<HTMLDivElement>(null);
+
+  const reveal = useCallback(() => setOpen(true), []);
 
   useLayoutEffect(() => {
-    if (status !== "ready" || open) return;
-    return waitingRef.current ? dissolve(waitingRef.current, () => setOpen(true), WAITING_EXIT_SECONDS) : setOpen(true);
-  }, [status, open]);
+    if (!open || !veiled) return;
+    return interludeRef.current ? dissolve(interludeRef.current, () => setVeiled(false), INTERLUDE_EXIT_SECONDS) : setVeiled(false);
+  }, [open, veiled]);
 
   useLayoutEffect(() => (open && mainRef.current ? unfold(mainRef.current) : undefined), [open]);
 
@@ -161,11 +158,12 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
   return (
     <>
       <main ref={mainRef} className="reading" tabIndex={-1} inert={sharing} data-hushed={sharing || undefined} aria-busy={status === "loading" || status === "listening"}>
+        {veiled && !failed && <RevealInterlude ref={interludeRef} bodies={target?.ids?.length ?? 1} field={field} hues={hues} ready={status === "ready"} onFused={reveal} />}
         <TopBar>
           {songs.length > 0 && (
             <>
               <CopyLink ids={songs.map((song) => song.id)} />
-              {aura && (
+              {open && aura && (
                 <button ref={shareRef} type="button" className="text-button" aria-haspopup="dialog" onClick={() => setSharing(true)}>
                   <span>Compartilhar</span>
                 </button>
@@ -182,14 +180,12 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
           ) : open && aura ? (
             <Revealed aura={aura} playing={playing} />
           ) : (
-            <div ref={waitingRef} className="waiting">
-              <Waiting label={songs.length ? copy.waiting : "Procurando"} />
-            </div>
+            <h1 className="interlude-label micro">{songs.length ? copy.waiting : "procurando"}</h1>
           )}
         </div>
         {songs.length > 0 && <TrackList songs={songs} tracks={aura?.tracks ?? null} listening={listening} onListen={listen} />}
       </main>
-      {sharing && aura && <ShareSheet aura={aura} songs={songs} onClose={closeShare} />}
+      {sharing && aura && <ShareSheet aura={aura} songs={songs} hues={hues} onClose={closeShare} />}
     </>
   );
 }

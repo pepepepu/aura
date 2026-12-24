@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
-import { CARD, CARD_SAFE, cardTexts, createCardRenderer, layoutCard, loadCardFonts, loopTime, toDuotone, type CardInput } from "../cardRender";
-import { hexToRgb } from "../color";
+import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, FOOT, HEAD, layoutFront, loadCardFonts, type CardFace } from "../cardLayout";
+import { actAt, backFieldOf, createCardRenderer, loopTime, sheenOf, toDuotone, turnAt, turnEase, type CardInput } from "../cardRender";
+import { contrastRatio, hexToRgb } from "../color";
+import { versoOf } from "../engraving";
 import { paletteFromPixels } from "../palette";
+import { plateOf } from "../plate";
 
 interface Call {
   name: string;
@@ -60,7 +63,7 @@ const CASES: [string, CardInput][] = [
   ["com títulos longos", inputOf([track("11", "#143c8c", "Has It Leaked (A Very Long Live Session Title at Paris La Défense Arena)")])],
 ];
 
-function drawn(input: CardInput, progress: number | null = null) {
+function setup(input: CardInput, width: number = CARD.width) {
   const calls: Call[] = [];
   const canvases: HTMLCanvasElement[] = [];
   const createCanvas = () => {
@@ -70,58 +73,208 @@ function drawn(input: CardInput, progress: number | null = null) {
   };
   const renderer = createCardRenderer(input, { createCanvas, createPath: () => ({}) as Path2D });
   const target = fakeCanvas(calls);
-  target.width = CARD.width;
-  target.height = CARD.height;
-  renderer.draw(target, progress);
+  target.width = width;
+  target.height = (width * CARD.height) / CARD.width;
   return { calls, canvases, renderer, target };
 }
 
-describe("card para story", () => {
+const writtenIn = (calls: Call[]) => calls.filter(({ name }) => name === "fillText");
+const joined = (calls: Call[]) => writtenIn(calls).map(({ args }) => args[0]).join("").replaceAll(" ", "");
+const packed = (text: string) => text.replaceAll(" ", "");
+
+function textOf(input: CardInput, face: CardFace): string {
+  const { calls, renderer, target } = setup(input);
+  renderer.drawFace(target, face);
+  const all = joined(calls);
+  const end = all.indexOf(COLOPHON) + COLOPHON.length;
+  return face === "front" ? all.slice(0, end) : all.slice(end);
+}
+
+describe("cartão de duas faces", () => {
   it.each(CASES)("desenha a aura %s dentro das margens seguras", (_name, input) => {
-    const { calls } = drawn(input);
-    const written = calls.filter(({ name }) => name === "fillText");
-    const text = written.map(({ args }) => args[0]).join("");
-    expect(text).toContain(input.aura.symbols.number);
-    for (const word of input.aura.symbols.archetype.split(" ")) expect(text).toContain(word);
-    expect(text).toContain(["AURA · LEITURA", "SINASTRIA · ENCONTRO", "RITUAL · TRÍADE"][input.songs.length - 1]);
-    if (input.songs.length > 1) for (const i of input.songs.keys()) expect(text).toContain(`0${i + 1}Canção nº`);
-    expect(text.endsWith("aura") || text.includes("aura")).toBe(true);
-    for (const { args, font } of written) {
-      const [, x, y] = args as [string, number, number];
-      expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
-      expect(y).toBeGreaterThan(CARD_SAFE.top);
-      expect(y).toBeLessThan(CARD.height - CARD_SAFE.bottom);
-      expect(x).toBeGreaterThanOrEqual(60);
-      expect(x).toBeLessThanOrEqual(CARD.width - 60);
-      expect(font).toContain('"Libre Caslon Condensed"');
+    for (const face of FACES) {
+      const { calls, renderer, target } = setup(input);
+      renderer.drawFace(target, face);
+      for (const { args, font } of writtenIn(calls)) {
+        const [, x, y] = args as [string, number, number];
+        expect(Number.isFinite(x) && Number.isFinite(y)).toBe(true);
+        expect(font).toContain('"Libre Caslon Condensed"');
+        if (y < 0) continue;
+        expect(y).toBeGreaterThan(CARD_SAFE.top);
+        expect(y).toBeLessThan(CARD.height - CARD_SAFE.bottom);
+        expect(x).toBeGreaterThanOrEqual(60);
+        expect(x).toBeLessThanOrEqual(CARD.width - 60);
+      }
     }
   });
 
-  it("não deixa o texto encostar no rodapé, nem no pior caso", () => {
+  it.each(CASES)("separa o que é da frente e do verso na aura %s", (_name, input) => {
+    const front = textOf(input, "front");
+    const { number, archetype, reading } = input.aura.symbols;
+    expect(front).toContain(packed(["AURA · LEITURA", "SINASTRIA · ENCONTRO", "RITUAL · TRÍADE"][input.songs.length - 1]));
+    expect(front).toContain(number);
+    expect(front).toContain(packed(archetype));
+    for (const sentence of reading.split(".")) expect(front).toContain(packed(sentence));
+    expect(front.match(/LôBorges/g)).toHaveLength(input.songs.length);
+    if (input.songs.length > 1) for (const i of input.songs.keys()) expect(front).toContain(`0${i + 1}Canção`);
+    expect(front.endsWith(`aura${COLOPHON}`)).toBe(true);
+    expect(textOf(input, "back")).toMatch(/^aura([IVX]+)\1$/);
+  });
+
+  it("distribui a frente de ponta a ponta sem encostar nos filetes", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     const { aura } = inputOf([track("11", "#143c8c")]);
     const extreme = { ...aura, symbols: { number: "1212" as const, archetype: "Constelação de Terra Vermelha", reading: "Graves e agudos dormem na mesma cama, com sol entre as folhas. Há um fio aceso entre o que você pensa e o que vem." } };
-    const plan = layoutCard(ctx, extreme);
-    expect(plan.end).toBeLessThanOrEqual(1432 - 50);
-    expect(plan.titleTop).toBeGreaterThan(plan.middle + plan.reach + 100);
+    expect(HEAD / CARD.height).toBeLessThan(0.09);
+    expect(1 - FOOT / CARD.height).toBeGreaterThanOrEqual(0.07);
+    expect(1 - FOOT / CARD.height).toBeLessThanOrEqual(0.08);
+    for (const subject of [aura, extreme]) {
+      for (const songs of [1, 2, 3]) {
+        const plan = layoutFront(ctx, subject, songs);
+        expect(plan.middle - plan.reach).toBeGreaterThan(HEAD + 60);
+        expect(plan.titleTop).toBeGreaterThan(plan.middle + plan.reach + 80);
+        expect(plan.readingTop).toBeGreaterThan(plan.titleTop + plan.titleLines.length * plan.title.size);
+        expect(plan.end).toBeLessThanOrEqual(plan.rule - 55);
+        expect(plan.rule + 34 + plan.row * songs).toBeLessThan(FOOT - 55);
+        expect(plan.reading.size).toBeGreaterThanOrEqual(50);
+      }
+    }
   });
 
-  it("reaproveita a mesma camada de texto entre quadros e a refaz em outro tamanho", () => {
-    const { calls, renderer, target } = drawn(CASES[0][1], 0);
-    const first = calls.filter(({ name }) => name === "fillText").length;
-    renderer.draw(target, 0.4);
-    expect(calls.filter(({ name }) => name === "fillText")).toHaveLength(first);
+  it("varia a gravura do verso entre um, dois e três corpos, sempre espelhada", () => {
+    const drawings = [CASES[0], CASES[4], CASES[2]].map(([, { aura }]) => versoOf(plateOf(aura)));
+    expect(new Set(drawings.map((strokes) => strokes.length)).size).toBe(3);
+    for (const strokes of drawings) {
+      const stars = strokes.filter(({ star }) => star).map(({ x = 0, y = 0 }) => `${x}:${y}`);
+      for (const { star, x = 0, y = 0 } of strokes) if (star) for (const mirror of [`${0 - x || 0}:${y}`, `${x}:${0 - y || 0}`]) expect(stars).toContain(mirror);
+      for (const { x = 0, y = 0 } of strokes) {
+        expect(Math.abs(x)).toBeLessThan(CARD.width / 2);
+        expect(Math.abs(y)).toBeLessThan(CARD.height / 2);
+      }
+    }
+  });
+
+  it("recolhe a luz do verso com as mesmas cores e o mesmo contraste", () => {
+    for (const [, { aura }] of CASES) {
+      const back = backFieldOf(aura.field);
+      const colorsOf = (layers: { color: string }[]) => new Set(layers.map(({ color }) => color));
+      for (const color of colorsOf(back.layers)) expect(colorsOf(aura.field.layers)).toContain(color);
+      const core = back.layers.find(({ role }) => role === "core")!;
+      expect(core.color).not.toBe(aura.field.layers.find(({ role }) => role === "core")!.color);
+      expect([core.x, core.y]).toEqual([0.5, 0.5]);
+      for (const { color } of back.layers) {
+        expect(contrastRatio(back.ink, color)).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(back.inkSoft, color)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("reaproveita as camadas impressas entre quadros e as refaz em outro tamanho", () => {
+    const { calls, renderer, target } = setup(CASES[0][1]);
+    renderer.drawFace(target, "front", 0);
+    const first = writtenIn(calls).length;
+    renderer.drawFace(target, "back", 0.4);
+    renderer.drawFace(target, "front", 0.5);
+    expect(writtenIn(calls)).toHaveLength(first);
     target.width = 540;
     target.height = 960;
-    renderer.draw(target, 0.5);
-    expect(calls.filter(({ name }) => name === "fillText")).toHaveLength(first * 2);
+    renderer.drawFace(target, "front", 0.5);
+    expect(writtenIn(calls)).toHaveLength(first * 2);
   });
 
   it("zera todos os canvases ao encerrar", () => {
-    const { canvases, renderer } = drawn(CASES[2][1]);
-    expect(canvases.length).toBeGreaterThan(5);
+    const { canvases, renderer, target } = setup(CASES[2][1]);
+    renderer.drawScene(target, 0.34);
+    expect(canvases.length).toBeGreaterThan(8);
     renderer.dispose();
     expect(canvases.every(({ width, height }) => width === 0 && height === 0)).toBe(true);
+  });
+});
+
+describe("virada do cartão", () => {
+  it.each(CASES)("desenha coreografia, virada e frente da aura %s", (_name, input) => {
+    const { calls, renderer, target } = setup(input);
+    for (const progress of [0, 0.15, 0.32, 0.35, 0.38, 0.6, 0.92, 0.97, 1]) {
+      calls.length = 0;
+      renderer.drawScene(target, progress);
+      const slices = calls.filter(({ name, args }) => name === "drawImage" && args.length === 9 && args[4] === CARD.height);
+      expect(slices.length > 0).toBe(turnAt(progress).angle !== 0);
+      for (const { args } of slices) expect(args.slice(1).every((value) => Number.isFinite(value))).toBe(true);
+    }
+  });
+
+  it("abre no verso, revela a frente com tempo de leitura e fecha o ciclo no verso", () => {
+    const steps = Array.from({ length: 1701 }, (_, i) => turnAt(i / 1700));
+    const seconds = (face: CardFace) => (steps.filter((step) => step.face === face && step.angle === 0).length / 1700) * CARD.seconds;
+    expect(CARD.seconds).toBeGreaterThanOrEqual(7.5);
+    expect(CARD.seconds).toBeLessThanOrEqual(8.5);
+    expect(steps[0]).toEqual({ face: "back", angle: 0, share: 0 });
+    expect(steps[1700]).toEqual({ face: "back", angle: 0, share: 0 });
+    expect(seconds("back")).toBeGreaterThan(2.4);
+    expect(seconds("front")).toBeGreaterThanOrEqual(4);
+    expect(seconds("front")).toBeLessThanOrEqual(4.6);
+    expect(steps.every(({ angle }) => Math.abs(angle) <= Math.PI / 2 + 0.01)).toBe(true);
+    let changes = 0;
+    steps.forEach(({ face, angle }, i) => {
+      const before = steps[i - 1];
+      if (!before || before.face === face) return;
+      changes++;
+      expect(Math.abs(before.angle)).toBeGreaterThan(1.4);
+      expect(Math.abs(angle)).toBeGreaterThan(1.4);
+    });
+    expect(changes).toBe(2);
+  });
+
+  it("recua de leve antes de virar e nunca passa do ponto", () => {
+    expect(turnEase(0)).toBeCloseTo(0, 10);
+    expect(turnEase(1)).toBe(1);
+    expect(turnEase(0.1)).toBeLessThan(0);
+    const values = Array.from({ length: 101 }, (_, i) => turnEase(i / 100));
+    expect(Math.max(...values)).toBe(1);
+    expect(Math.min(...values)).toBeGreaterThan(-0.03);
+  });
+
+  it("escurece ao sair da luz e clareia ao voltar", () => {
+    expect(sheenOf(1.2)).toMatchObject({ color: "0, 0, 0" });
+    expect(sheenOf(1.2).amount).toBeGreaterThan(sheenOf(0.4).amount);
+    expect(sheenOf(-0.8)).toMatchObject({ color: "255, 255, 255" });
+    expect(sheenOf(-0.8).amount).toBeGreaterThan(0.05);
+    expect(sheenOf(-Math.PI / 2).amount).toBeCloseTo(0, 6);
+  });
+
+  it("faz a coreografia em cadência manual dentro do verso e recomeça de onde abriu", () => {
+    const acts = Array.from({ length: 2551 }, (_, i) => actAt(i / 2551));
+    const opening = acts.slice(0, 750);
+    const drawings = new Set(opening.map(({ stop }) => stop.index)).size / 2.5;
+    expect(drawings).toBeGreaterThanOrEqual(10);
+    expect(drawings).toBeLessThanOrEqual(12);
+    expect(acts[0].gather).toBe(0);
+    expect(opening.every(({ gather }, i) => !i || gather >= opening[i - 1].gather)).toBe(true);
+    expect(actAt(2.5 / CARD.seconds).gather).toBeGreaterThan(0.99);
+    expect(acts.at(-1)!.gather).toBe(0);
+  });
+
+  it("nunca pinta um bloco liso atrás da carta e deixa a prévia vazada", () => {
+    const { calls, renderer, target } = setup(CASES[4][1]);
+    renderer.drawScene(target, 0.1);
+    calls.length = 0;
+    renderer.drawScene(target, 0.35);
+    expect(calls.some(({ name, args }) => (name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}`) || name === "clearRect")).toBe(false);
+    expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === CARD.width && args[4] === CARD.height)).toBe(true);
+    calls.length = 0;
+    renderer.drawScene(target, 0.35, true);
+    expect(calls.filter(({ name }) => name === "clearRect")).toHaveLength(1);
+  });
+
+  it("guarda a face por alguns quadros durante a virada", () => {
+    const { calls, renderer, target } = setup(CASES[4][1]);
+    renderer.drawScene(target, 0.34, true);
+    const washes = () => calls.filter(({ name }) => name === "putImageData").length;
+    const before = washes();
+    renderer.drawScene(target, 0.3401, true);
+    expect(washes()).toBe(before);
+    renderer.drawScene(target, 0.37, true);
+    expect(washes()).toBeGreaterThan(before);
   });
 
   it("fecha o ciclo do vídeo sem salto", () => {
@@ -130,7 +283,7 @@ describe("card para story", () => {
     expect(end.time).toBeCloseTo(start.time, 6);
     expect(end.sway).toBeCloseTo(0, 6);
     expect(loopTime(0.5).time).toBeGreaterThan(start.time + 5);
-    for (let i = 0; i < 180; i++) expect(Math.abs(loopTime((i + 1) / 180).time - loopTime(i / 180).time)).toBeLessThan(0.2);
+    for (let i = 0; i < 225; i++) expect(Math.abs(loopTime((i + 1) / 225).time - loopTime(i / 225).time)).toBeLessThan(0.2);
   });
 
   it("aplica o duotone entre a sombra e a luz da aura", () => {
