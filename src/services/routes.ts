@@ -1,4 +1,4 @@
-const CURRENT = [/^\/$/, /^\/musica\/[^/]+\/?$/, /^\/ritual\/[^/]+\/?$/, /^\/privacidade\/?$/];
+const CURRENT = [/^\/$/, /^\/musica\/[^/]+\/?$/, /^\/sinastria\/[^/]+\/?$/, /^\/ritual\/[^/]+\/?$/, /^\/privacidade\/?$/];
 const FORMER_LEGAL = ["/privacy-policy", "/terms-and-conditions"];
 
 export function redirectOf(pathname: string): string | null {

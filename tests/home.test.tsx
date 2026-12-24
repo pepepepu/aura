@@ -10,7 +10,7 @@ import { HOME_COLORS } from "../src/core/homeColors";
 import { paletteFromPixels, type Palette } from "../src/core/palette";
 import type { Song } from "../src/core/song";
 import { Search } from "../src/pages/Search";
-import { createHomeStore, isSearching, ritualPath, type HomeStore } from "../src/services/home";
+import { createHomeStore, isSearching, trayPath, type HomeStore } from "../src/services/home";
 
 const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
 
@@ -74,7 +74,7 @@ describe("busca", () => {
     expect(markup).toContain('value="tribalistas"');
     expect(markup).toContain("Faixa 14");
     expect(markup).toContain("2 de 3 músicas escolhidas");
-    expect(markup).toMatch(/aria-pressed="true"[^>]*><span>Ritual de 3/);
+    expect(markup).toMatch(/aria-selected="true"[^>]*><span>Ritual de 3/);
     expect(search).toHaveBeenCalledTimes(1);
   });
 
@@ -165,10 +165,52 @@ describe("ritual", () => {
     expect(store.getState().notice).toContain("Toque em uma capa");
   });
 
+  it("guarda a sinastria e o ritual separados, com a mesma busca", async () => {
+    store.setMode("ritual");
+    store.setQuery("aura");
+    await settle();
+    SONGS.slice(0, 2).forEach(store.add);
+    store.visit.scroll = 120;
+    store.setMode("synastry");
+    expect(store.getState().slots).toEqual([null, null]);
+    expect(store.add(SONGS[2])).toBe("added");
+    expect(store.add({ ...SONGS[2] })).toBe("duplicate");
+    expect(store.getState().notice).toBe("Essa música já está no encontro.");
+    expect(store.add(SONGS[0])).toBe("added");
+    expect(store.add(SONGS[1])).toBe("full");
+    expect(trayPath(store.getState().slots)).toBe("/sinastria/13-11");
+    store.remove(0);
+    expect(trayPath(store.getState().slots)).toBeNull();
+    store.setMode("track");
+    store.setMode("ritual");
+    expect(store.getState().slots.map((song) => song?.id ?? null)).toEqual(["11", "12", null]);
+    store.setMode("synastry");
+    expect(store.getState().slots.map((song) => song?.id ?? null)).toEqual([null, "11"]);
+    expect(store.getState()).toMatchObject({ query: "aura", results: SONGS });
+    expect(store.visit.scroll).toBe(120);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("aproxima as cores do encontro a cada escolha", async () => {
+    readPalette.mockImplementation(async (song) => (song.id === "11" ? solid(20, 60, 200) : RED));
+    store.setMode("synastry");
+    const empty = store.getState().field;
+    store.add(SONGS[0]);
+    await settle();
+    const one = store.getState().field;
+    store.add(SONGS[1]);
+    await settle();
+    const two = store.getState().field;
+    expect(new Set([empty, one, two].map(({ layers }) => layers.map(({ color }) => color).join())).size).toBe(3);
+    expect(two.layers.map(({ key }) => key)).toEqual(empty.layers.map(({ key }) => key));
+    const poles = ["core", "halo"].map((role) => two.layers.find((layer) => layer.role === role)!.track);
+    expect(new Set(poles)).toEqual(new Set([0, 1]));
+  });
+
   it("gera o endereço só com três músicas, na ordem escolhida", () => {
-    expect(ritualPath([null, null, null])).toBeNull();
-    expect(ritualPath([SONGS[0], null, SONGS[1]])).toBeNull();
-    const path = ritualPath([SONGS[2], SONGS[0], SONGS[1]]);
+    expect(trayPath([null, null, null])).toBeNull();
+    expect(trayPath([SONGS[0], null, SONGS[1]])).toBeNull();
+    const path = trayPath([SONGS[2], SONGS[0], SONGS[1]]);
     expect(path).toBe("/ritual/13-11-12");
     expect(parseRitualIds(path!.replace("/ritual/", ""))).toEqual(["13", "11", "12"]);
   });
@@ -274,13 +316,39 @@ describe("acessibilidade", () => {
     await settle();
     store.add(makeSong("21", "Passarim"));
     const markup = render();
-    expect(markup).toContain('role="group" aria-label="Modo de leitura"');
+    expect(markup).toContain('role="tablist" aria-label="Modo de leitura"');
     expect(markup).toContain('aria-label="Remover Passarim do passo 01"');
     expect(markup).toContain('aria-label="Limpar busca"');
     expect(markup).toContain('role="search"');
     expect(markup).toContain('aria-label="Busque a música do centro"');
     expect(markup).toContain('href="/privacidade"');
     expect(markup).not.toContain("/ler");
+  });
+
+  it("oferece os três modos em abas, com uma só parada de teclado", () => {
+    store.setMode("synastry");
+    const markup = render();
+    expect(markup.match(/role="tab"/g)).toHaveLength(3);
+    expect(markup.match(/role="tab"[^>]*tabindex="0"/gi)).toHaveLength(1);
+    expect(markup).toMatch(/aria-selected="true"[^>]*><span>Sinastria</);
+    expect(markup).toContain('id="home-panel" role="tabpanel"');
+    expect(markup).toContain("duas músicas, um encontro");
+    expect(markup).toContain('aria-label="Busque a primeira música"');
+  });
+
+  it("usa a mesma bandeja enxuta no encontro e marca as escolhidas na lista", async () => {
+    store.setMode("synastry");
+    store.setQuery("aura");
+    await settle();
+    store.add(SONGS[1]);
+    expect(render()).toContain(">1 / 2<");
+    store.add(SONGS[0]);
+    const markup = render();
+    expect(markup).toContain("Revelar encontro →");
+    expect(markup).not.toContain("Revelar aura");
+    expect(markup).toContain('aria-label="Remover Faixa 12 do passo 01"');
+    expect(markup).toMatch(/class="song-slot"[^>]*>02</);
+    expect(markup).not.toContain("Início");
   });
 
   it("libera o botão principal só com o ritual completo", () => {

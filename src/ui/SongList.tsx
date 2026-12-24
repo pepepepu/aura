@@ -23,7 +23,7 @@ export function SongList({ songs, slots, onPick }: SongListProps) {
               </span>
               {slot >= 0 && (
                 <span className="song-slot" data-part={`mark:${song.id}:${slot}`}>
-                  {`0${slot + 1} · ${SLOT_NAMES[slot]}`}
+                  {slots?.length === SLOT_NAMES.length ? `0${slot + 1} · ${SLOT_NAMES[slot]}` : `0${slot + 1}`}
                 </span>
               )}
             </button>

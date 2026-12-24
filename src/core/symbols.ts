@@ -11,6 +11,7 @@ export const MIN_TRUSTED_PULSE = 0.25;
 const LEVEL_EDGE = 0.35;
 
 const AXES = ["weight", "body", "air", "light", "grain", "swing", "motion"] as const;
+export const AXES_COMPARED = ["light", "motion", "weight", "grain"] as const;
 export type Axis = (typeof AXES)[number];
 export type Axes = Record<Axis, number>;
 
@@ -150,7 +151,7 @@ export function fuseEssences(essences: Essence[], seed: number): Essence {
   };
 }
 
-function harmonicDistance(a: Key, b: Key): number {
+export function harmonicDistance(a: Key, b: Key): number {
   const steps = Math.abs(FIFTHS.indexOf(a.tonic) - FIFTHS.indexOf(b.tonic));
   return (Math.min(steps, 12 - steps) / 6) * 0.7 + (a.mode === b.mode ? 0 : 0.3);
 }
@@ -204,7 +205,7 @@ const AFFINITY = 0.7;
 const NUMBER_CHANCE = 0.5;
 const FAMILY_CHANCE = 0.34;
 
-function chanceOf(seed: number, name: string): number {
+export function chanceOf(seed: number, name: string): number {
   const draw = clamp(seeded(hashString(`${seed}:${name}`))(), 1e-9, 1 - 1e-9);
   return -Math.log(-Math.log(draw));
 }

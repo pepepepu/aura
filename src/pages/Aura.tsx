@@ -99,6 +99,7 @@ export default function Aura() {
         <Routes location={shown}>
           <Route path="/" element={<Search onPick={open} />} />
           <Route path="/musica/:id" element={<Reading key={shown.pathname} />} />
+          <Route path="/sinastria/:ids" element={<Reading key={shown.pathname} />} />
           <Route path="/ritual/:ids" element={<Reading key={shown.pathname} />} />
           <Route path="/privacidade" element={<Legal />} />
         </Routes>

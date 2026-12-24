@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SoundProfile } from "../core/analysis";
-import { buildRitualAura, buildTrackAura, parseRitualIds, type Aura, type AuraField, type AuraTrackInput } from "../core/aura";
+import { buildRitualAura, buildSynastryAura, buildTrackAura, parseRitualIds, parseSynastryIds, type Aura, type AuraField, type AuraTrackInput } from "../core/aura";
 import type { Palette } from "../core/palette";
 import type { Song } from "../core/song";
 import { getSongs, hearSong, loadPalette, measureSong } from "./music";
@@ -33,14 +33,17 @@ const MAX_KEPT = 12;
 
 export function readTarget(pathname: string): AuraTarget | null {
   const [, kind, value, ...rest] = pathname.replace(/\/+$/, "").split("/");
-  if ((kind !== "musica" && kind !== "ritual") || rest.length) return null;
+  if (!["musica", "sinastria", "ritual"].includes(kind) || rest.length) return null;
   const key = `${kind}/${value ?? ""}`;
+  if (kind === "sinastria") return { key, ids: parseSynastryIds(value) };
   if (kind === "ritual") return { key, ids: parseRitualIds(value) };
   return { key, ids: value && SONG_ID.test(value) ? [value] : null };
 }
 
 function build(inputs: AuraTrackInput[]): Aura {
-  return inputs.length === 1 ? buildTrackAura(inputs[0]) : buildRitualAura([inputs[0], inputs[1], inputs[2]]);
+  const [first, second, third] = inputs;
+  if (third) return buildRitualAura([first, second, third]);
+  return second ? buildSynastryAura([first, second]) : buildTrackAura(first);
 }
 
 export function createAuraSession({ findSongs, readPalette, hear, measure }: AuraDependencies) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildRitualAura, buildTrackAura, type AuraTrackInput } from "../aura";
+import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
 import { CARD, CARD_SAFE, cardTexts, createCardRenderer, layoutCard, loadCardFonts, loopTime, toDuotone, type CardInput } from "../cardRender";
 import { hexToRgb } from "../color";
 import { paletteFromPixels } from "../palette";
@@ -43,7 +43,7 @@ const track = (id: string, hex: string, title = `Canção nº ${id}`): AuraTrack
 const cover = { width: 2, height: 2, data: new Uint8ClampedArray(16).fill(128) } as unknown as ImageData;
 
 const inputOf = (tracks: AuraTrackInput[], withCovers = true): CardInput => ({
-  aura: tracks.length === 1 ? buildTrackAura(tracks[0]) : buildRitualAura([tracks[0], tracks[1], tracks[2]]),
+  aura: tracks.length === 1 ? buildTrackAura(tracks[0]) : tracks.length === 2 ? buildSynastryAura([tracks[0], tracks[1]]) : buildRitualAura([tracks[0], tracks[1], tracks[2]]),
   songs: tracks.map(({ song }) => song),
   covers: tracks.map(() => (withCovers ? cover : null)),
 });
@@ -53,6 +53,9 @@ const CASES: [string, CardInput][] = [
   ["clara de uma música", inputOf([track("12", "#ffd23f")])],
   ["escura de ritual", inputOf([track("11", "#143c8c"), track("13", "#40102a"), track("14", "#0b2a1c")])],
   ["clara de ritual", inputOf([track("12", "#ffd23f"), track("15", "#f7a8b8"), track("16", "#fdf0d0")])],
+  ["escura de sinastria", inputOf([track("11", "#143c8c"), track("13", "#40102a")])],
+  ["clara de sinastria", inputOf([track("12", "#ffd23f"), track("15", "#f7a8b8")])],
+  ["de sinastria sem capas", inputOf([track("12", "#ffd23f"), track("11", "#143c8c")], false)],
   ["sem nenhuma capa", inputOf([track("11", "#143c8c"), track("12", "#ffd23f"), track("13", "#40102a")], false)],
   ["com títulos longos", inputOf([track("11", "#143c8c", "Has It Leaked (A Very Long Live Session Title at Paris La Défense Arena)")])],
 ];
@@ -80,7 +83,8 @@ describe("card para story", () => {
     const text = written.map(({ args }) => args[0]).join("");
     expect(text).toContain(input.aura.symbols.number);
     for (const word of input.aura.symbols.archetype.split(" ")) expect(text).toContain(word);
-    expect(text).toMatch(input.songs.length > 1 ? /RITUAL · TRÍADE/ : /AURA · LEITURA/);
+    expect(text).toContain(["AURA · LEITURA", "SINASTRIA · ENCONTRO", "RITUAL · TRÍADE"][input.songs.length - 1]);
+    if (input.songs.length > 1) for (const i of input.songs.keys()) expect(text).toContain(`0${i + 1}Canção nº`);
     expect(text.endsWith("aura") || text.includes("aura")).toBe(true);
     for (const { args, font } of written) {
       const [, x, y] = args as [string, number, number];

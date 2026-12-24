@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { encodeRitualIds, RITUAL_SIZE, type AuraField } from "../core/aura";
+import { encodeRitualIds, encodeSynastryIds, RITUAL_SIZE, SYNASTRY_SIZE, type AuraField } from "../core/aura";
 import { HOME_FIELD, homeFieldFor, type SlottedCover } from "../core/home";
 import type { Palette } from "../core/palette";
 import type { Song } from "../core/song";
 import { loadPalette, searchSongs } from "./music";
 
-export type HomeMode = "track" | "ritual";
+export type TrayKind = "synastry" | "ritual";
+export type HomeMode = "track" | TrayKind;
+export type Slots = (Song | null)[];
 export type SearchStatus = "idle" | "loading" | "ready" | "empty" | "error";
 export type AddResult = "added" | "duplicate" | "full";
 
@@ -14,7 +16,8 @@ export interface HomeState {
   query: string;
   status: SearchStatus;
   results: Song[];
-  slots: (Song | null)[];
+  trays: Record<TrayKind, Slots>;
+  slots: Slots;
   notice: string | null;
   field: AuraField;
 }
@@ -29,25 +32,33 @@ export const MIN_QUERY = 2;
 const SEARCH_DELAY_MS = 320;
 
 const NOTICES = {
-  duplicate: "Essa música já está no ritual.",
+  duplicate: { synastry: "Essa música já está no encontro.", ritual: "Essa música já está no ritual." },
   full: "Toque em uma capa para trocar.",
 };
 
+const trayOf = (mode: HomeMode): TrayKind => (mode === "synastry" ? "synastry" : "ritual");
+const emptySlots = (size: number): Slots => new Array<Song | null>(size).fill(null);
+
 export const isSearching = ({ query }: Pick<HomeState, "query">) => query.trim().length >= MIN_QUERY;
 
-export function ritualPath(slots: readonly (Song | null)[]): string | null {
-  const songs = slots.filter((song): song is Song => song !== null);
-  const ids = encodeRitualIds(songs.map((song) => song.id));
-  return ids === null ? null : `/ritual/${ids}`;
+export function trayPath(slots: readonly (Song | null)[]): string | null {
+  if (slots.includes(null)) return null;
+  const ids = slots.map((song) => song!.id);
+  const synastry = encodeSynastryIds(ids);
+  if (synastry !== null) return `/sinastria/${synastry}`;
+  const ritual = encodeRitualIds(ids);
+  return ritual === null ? null : `/ritual/${ritual}`;
 }
 
 export function createHomeStore({ search, readPalette }: HomeDependencies) {
+  const trays = { synastry: emptySlots(SYNASTRY_SIZE), ritual: emptySlots(RITUAL_SIZE) };
   let state: HomeState = {
     mode: "track",
     query: "",
     status: "idle",
     results: [],
-    slots: new Array<Song | null>(RITUAL_SIZE).fill(null),
+    trays,
+    slots: trays.ritual,
     notice: null,
     field: HOME_FIELD,
   };
@@ -65,17 +76,22 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
   const quiet = new Map<string, AuraField>([["track", HOME_FIELD]]);
 
   const currentField = ({ mode, slots, query }: Pick<HomeState, "mode" | "slots" | "query">): AuraField => {
-    const ritual = mode === "ritual";
+    const ritual = mode !== "track";
+    const seats = slots.length;
     const searching = isSearching({ query });
     const covers = slots.flatMap((song, slot): SlottedCover[] => {
       const palette = ritual && song ? palettes.get(song.id) : undefined;
       return song && palette ? [{ id: song.id, palette, slot }] : [];
     });
-    if (covers.length) return homeFieldFor({ ritual, searching, covers });
+    if (covers.length) return homeFieldFor({ ritual, seats, searching, covers });
     const key = searching ? `${mode}:busca` : mode;
-    const known = quiet.get(key) ?? homeFieldFor({ ritual, searching, covers });
+    const known = quiet.get(key) ?? homeFieldFor({ ritual, seats, searching, covers });
     quiet.set(key, known);
     return known;
+  };
+
+  const place = (slots: Slots) => {
+    update({ slots, trays: { ...state.trays, [trayOf(state.mode)]: slots }, notice: null, field: currentField({ ...state, slots }) });
   };
 
   const cancelSearch = () => {
@@ -111,7 +127,8 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     },
     setMode(mode: HomeMode) {
       if (mode === state.mode) return;
-      update({ mode, notice: null, field: currentField({ ...state, mode }) });
+      const slots = state.trays[trayOf(mode)];
+      update({ mode, slots, notice: null, field: currentField({ ...state, mode, slots }) });
     },
     setQuery(query: string) {
       const changed = query.trim() !== state.query.trim();
@@ -137,7 +154,7 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     },
     add(song: Song): AddResult {
       if (state.slots.some((chosen) => chosen?.id === song.id)) {
-        update({ notice: NOTICES.duplicate });
+        update({ notice: NOTICES.duplicate[trayOf(state.mode)] });
         return "duplicate";
       }
       const index = state.slots.indexOf(null);
@@ -145,8 +162,7 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
         update({ notice: NOTICES.full });
         return "full";
       }
-      const slots = state.slots.map((chosen, i) => (i === index ? song : chosen));
-      update({ slots, notice: null, field: currentField({ ...state, slots }) });
+      place(state.slots.map((chosen, i) => (i === index ? song : chosen)));
       void readPalette(song).then((palette) => {
         palettes.set(song.id, palette);
         if (state.slots.some((chosen) => chosen?.id === song.id)) update({ field: currentField(state) });
@@ -158,8 +174,7 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     },
     remove(index: number) {
       if (!state.slots[index]) return;
-      const slots = state.slots.map((chosen, i) => (i === index ? null : chosen));
-      update({ slots, notice: null, field: currentField({ ...state, slots }) });
+      place(state.slots.map((chosen, i) => (i === index ? null : chosen)));
     },
   };
 }

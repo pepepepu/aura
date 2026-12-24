@@ -1,5 +1,5 @@
 export function auraPath(ids: readonly string[]): string {
-  return ids.length === 1 ? `/musica/${ids[0]}` : `/ritual/${ids.join("-")}`;
+  return `/${["musica", "sinastria", "ritual"][ids.length - 1]}/${ids.join("-")}`;
 }
 
 export function auraLink(ids: readonly string[], origin = window.location.origin): string {

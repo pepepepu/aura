@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SoundProfile } from "../analysis";
-import { buildRitualAura, buildTrackAura, encodeRitualIds, parseRitualIds, type Aura, type AuraTrackInput } from "../aura";
+import { buildRitualAura, buildSynastryAura, buildTrackAura, encodeRitualIds, encodeSynastryIds, parseRitualIds, parseSynastryIds, type Aura, type AuraTrackInput } from "../aura";
 import { hexToOklch, hslToHex } from "../color";
 import { seeded } from "../hash";
 import { paletteFromPixels, type Palette } from "../palette";
@@ -425,6 +425,111 @@ describe("ritual de três músicas", () => {
   it("recusa músicas repetidas ou identificadores inválidos", () => {
     expect(() => buildRitualAura([similar[0], similar[0], similar[1]])).toThrow(RangeError);
     expect(() => buildRitualAura([similar[0], similar[1], makeTrack("abc")])).toThrow(RangeError);
+  });
+});
+
+describe("sinastria de duas músicas", () => {
+  const random = seeded(515);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const anySound = () =>
+    makeSound({
+      bands: { bass: between(0.62, 0.9), mid: between(0.62, 0.86), treble: between(0.2, 0.79) },
+      brightness: between(0.82, 0.97),
+      texture: between(0.35, 1),
+      dynamics: between(0.14, 0.6),
+      density: between(0.15, 1),
+      pulse: between(60, 180),
+      pulseConfidence: random(),
+      key: { tonic: Math.floor(random() * 12), mode: random() < 0.5 ? "maior" : "menor", confidence: random() },
+    });
+  const anyPalette = () => solidPalette([hslToHex({ h: random() * 360, s: random(), l: random() }), 200], [hslToHex({ h: random() * 360, s: random(), l: random() }), 120]);
+  const NIGHT = solidPalette(["#0b1530", 300], ["#1b3a8a", 200]);
+  const DAWN = solidPalette(["#ffd9a0", 300], ["#f7a8b8", 200]);
+
+  it("é determinística, respeita a ordem e guarda as duas músicas", () => {
+    const pair = [makeTrack("81", CALM, NIGHT), makeTrack("82", FIERCE, DAWN)] as const;
+    const aura = buildSynastryAura(pair);
+    expect(JSON.stringify(buildSynastryAura(pair))).toBe(JSON.stringify(aura));
+    expect(aura).toMatchObject({ kind: "synastry", id: "81-82" });
+    expect(aura.tracks.map((track) => track.song.id)).toEqual(["81", "82"]);
+    expect(buildSynastryAura([pair[1], pair[0]]).id).toBe("82-81");
+  });
+
+  it("mantém harmonia, contraste e um polo de luz para cada música", () => {
+    const polarities = new Set<string>();
+    for (let i = 0; i < 120; i++) {
+      const aura = buildSynastryAura([makeTrack(String(20_000 + i * 2), i % 3 ? anySound() : null, anyPalette()), makeTrack(String(20_001 + i * 2), i % 4 ? anySound() : null, anyPalette())]);
+      expectReadable(aura);
+      expectAlive(aura);
+      polarities.add(aura.field.polarity);
+      const core = aura.field.layers.find((layer) => layer.role === "core")!;
+      const halo = aura.field.layers.find((layer) => layer.role === "halo")!;
+      expect(new Set([core.track, halo.track])).toEqual(new Set([0, 1]));
+      expect((core.x - halo.x) * (core.track - halo.track)).toBeGreaterThan(0);
+    }
+    expect(polarities.size).toBe(2);
+  });
+
+  it("costura capas opostas sem passar por marrom ou oliva", () => {
+    for (const [a, b] of [["#e01f35", "#1fb45a"], ["#ff6a00", "#2a4fe0"], ["#5c5200", "#8a2be2"]]) {
+      const { field } = buildSynastryAura([makeTrack("83", null, solidPalette([a, 300])), makeTrack("84", null, solidPalette([b, 300]))]);
+      for (const { color } of field.layers) {
+        const { l, h } = hexToOklch(color);
+        if (field.polarity === "deep") expect(l > 0.3 && h > 58 && h < 128).toBe(false);
+      }
+    }
+  });
+
+  it("informa com honestidade de onde veio a leitura", () => {
+    const [a, b] = [makeTrack("85", CALM), makeTrack("86", FIERCE)];
+    const mute = (track: AuraTrackInput) => ({ ...track, sound: null });
+    expect(buildSynastryAura([a, b])).toMatchObject({ source: "audio", audioCoverage: 1 });
+    for (const [pair, source, audioCoverage] of [[[a, mute(b)], "partial", 0.5], [[mute(a), mute(b)], "seed", 0]] as const) {
+      const aura = buildSynastryAura([pair[0], pair[1]]);
+      expect(aura).toMatchObject({ source, audioCoverage });
+      expect(aura.symbols.reading).toMatch(/cor|cores|tons|tinta|capa|moldura/);
+      expect(aura.symbols.reading).not.toMatch(/passo|nota|\btom\b|desafina|\bsom\b/);
+    }
+  });
+
+  it("lê proximidade e tensão de formas diferentes", () => {
+    const near = buildSynastryAura([makeTrack("87", CALM, NIGHT), makeTrack("88", CALM, NIGHT)]);
+    const far = buildSynastryAura([makeTrack("87", CALM, NIGHT), makeTrack("88", FIERCE, DAWN)]);
+    expect(near.relation?.kind).toBe("convergence");
+    expect(far.relation?.kind).toBe("contrast");
+    expect(near.symbols.reading).toMatch(/^(As duas|Uma só|A mesma|O mesmo|O passo|As raízes|O toque|Uma termina)/);
+    expect(far.symbols.reading).toMatch(/^(A primeira|Da penumbra|A luz|O repouso|A pressa|Entre|A aspereza|Lixa|As duas falam|Uma pergunta|Falta)/);
+  });
+
+  it("diz qual das duas traz cada qualidade, conforme a ordem", () => {
+    const read = (first: SoundProfile, second: SoundProfile) => Array.from({ length: 80 }, (_, i) => buildSynastryAura([makeTrack(String(30_000 + i * 2), first), makeTrack(String(30_001 + i * 2), second)]).symbols.reading).join(" ");
+    const growing = /A primeira é véspera|A primeira traz a sombra|A primeira espera na porta|A primeira é margem|A primeira é seda|A primeira é água parada|A primeira é vela/;
+    const fading = /A primeira é meio-dia|A primeira acende o sol|A primeira corre|A primeira é vento|A primeira arranha|A primeira é areia|A primeira é âncora/;
+    expect(read(CALM, FIERCE)).toMatch(growing);
+    expect(read(CALM, FIERCE)).not.toMatch(fading);
+    expect(read(FIERCE, CALM)).toMatch(fading);
+    expect(read(FIERCE, CALM)).not.toMatch(growing);
+  });
+
+  it("não se repete em mil encontros e mantém a leitura breve", () => {
+    const symbols = Array.from({ length: 1000 }, (_, i) => buildSynastryAura([makeTrack(String(40_000 + i * 2), i % 5 ? anySound() : null), makeTrack(String(40_001 + i * 2), anySound())]).symbols);
+    const tallyOf = (values: string[]) => Math.max(...values.reduce((counts, value) => counts.set(value, (counts.get(value) ?? 0) + 1), new Map<string, number>()).values());
+    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(450);
+    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(450);
+    expect(tallyOf(symbols.map(({ number }) => number))).toBeLessThan(180);
+    expect(tallyOf(symbols.map(({ archetype }) => archetype))).toBeLessThan(15);
+    for (const { archetype, reading } of symbols) {
+      expect(archetype.length).toBeLessThanOrEqual(27);
+      expect(reading.length).toBeLessThanOrEqual(MAX_READING);
+      expect(reading.match(/\.(\s|$)/g)).toHaveLength(2);
+    }
+  });
+
+  it("valida o endereço de duas músicas diferentes", () => {
+    expect(encodeSynastryIds(["1513009450", "159293848"])).toBe("1513009450-159293848");
+    expect(parseSynastryIds("1513009450-159293848")).toEqual(["1513009450", "159293848"]);
+    for (const value of [null, undefined, "", "1", "1-1", "1-2-3", "1-abc", "0-1", "1--2", "-1-2", "1-2/"]) expect(parseSynastryIds(value)).toBeNull();
+    expect(() => buildSynastryAura([makeTrack("89"), makeTrack("89")])).toThrow(RangeError);
   });
 });
 

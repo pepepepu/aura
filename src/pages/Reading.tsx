@@ -21,19 +21,45 @@ interface ReadingProps {
 
 const WAITING_EXIT_SECONDS = 0.28;
 
-function Failure({ state, ritual, onRetry }: { state: AuraState; ritual: boolean; onRetry: () => void }) {
+interface PathCopy {
+  missing: string;
+  hint: string;
+  subject: string;
+  waiting: string;
+  title: string | null;
+}
+
+const COPY: Record<string, PathCopy> = {
+  musica: {
+    missing: "Essa música não existe",
+    hint: "O endereço pode estar incompleto, ou a música saiu do catálogo.",
+    subject: "a música",
+    waiting: "Ouvindo por dentro",
+    title: null,
+  },
+  sinastria: {
+    missing: "Esse encontro não existe",
+    hint: "O endereço precisa de duas músicas diferentes que estejam no catálogo.",
+    subject: "as músicas",
+    waiting: "Ouvindo as duas",
+    title: "Sinastria",
+  },
+  ritual: {
+    missing: "Esse ritual não existe",
+    hint: "O endereço precisa de três músicas diferentes que estejam no catálogo.",
+    subject: "as músicas",
+    waiting: "Ouvindo as três",
+    title: "Ritual de 3",
+  },
+};
+
+function Failure({ state, copy, onRetry }: { state: AuraState; copy: PathCopy; onRetry: () => void }) {
   const navigate = useNavigate();
   const offline = state.status === "offline";
-  const title = offline ? "A conexão falhou" : ritual ? "Esse ritual não existe" : "Essa música não existe";
-  const text = offline
-    ? `Não foi possível buscar ${ritual ? "as músicas" : "a música"} agora. O link continua valendo.`
-    : ritual
-      ? "O endereço precisa de três músicas diferentes que estejam no catálogo."
-      : "O endereço pode estar incompleto, ou a música saiu do catálogo.";
   return (
     <div className="failure" role="alert">
-      <h1 className="failure-title">{title}</h1>
-      <p>{text}</p>
+      <h1 className="failure-title">{offline ? "A conexão falhou" : copy.missing}</h1>
+      <p>{offline ? `Não foi possível buscar ${copy.subject} agora. O link continua valendo.` : copy.hint}</p>
       <button type="button" className="text-button is-main" onClick={offline ? onRetry : () => navigate("/")}>
         <span>{offline ? "Tentar novamente" : "Voltar à busca"}</span>
       </button>
@@ -41,10 +67,10 @@ function Failure({ state, ritual, onRetry }: { state: AuraState; ritual: boolean
   );
 }
 
-function Waiting({ found, ritual }: { found: boolean; ritual: boolean }) {
+function Waiting({ label }: { label: string }) {
   return (
     <>
-      <h1 className="waiting-title">{found ? (ritual ? "Ouvindo as três" : "Ouvindo por dentro") : "Procurando"}</h1>
+      <h1 className="waiting-title">{label}</h1>
       <span className="waiting-thread" aria-hidden="true" />
     </>
   );
@@ -54,7 +80,7 @@ function Revealed({ aura, playing }: { aura: Aura; playing: boolean }) {
   const plate = useMemo(() => plateOf(aura), [aura]);
   const { number, archetype, reading } = aura.symbols;
   return (
-    <article className="omen" data-digits={number.length}>
+    <article className="omen" data-kind={aura.kind} data-digits={number.length}>
       <p className="omen-head micro" data-emerge="">
         <span>{plate.heading}</span>
         <span className="omen-rule" aria-hidden="true" />
@@ -93,7 +119,7 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
   if (live.key === target?.key && live !== kept) setKept(live);
   const state = kept ?? { key: null, status: "loading" as const, songs: [], aura: null, field: null };
   const { status, songs, aura } = state;
-  const ritual = pathname.startsWith("/ritual");
+  const copy = COPY[pathname.split("/")[1]] ?? COPY.musica;
   const listening = useListening(player);
   const [open, setOpen] = useState(status === "ready");
   const mainRef = useRef<HTMLElement>(null);
@@ -114,11 +140,11 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
 
   useEffect(() => {
     const previous = document.title;
-    if (songs.length) document.title = `${ritual ? "Ritual de 3" : songs[0].title} · aura`;
+    if (songs.length) document.title = `${copy.title ?? songs[0].title} · aura`;
     return () => {
       document.title = previous;
     };
-  }, [songs, ritual]);
+  }, [songs, copy]);
 
   const closeShare = useCallback(() => {
     flushSync(() => setSharing(false));
@@ -152,12 +178,12 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
         </p>
         <div className="stage">
           {failed ? (
-            <Failure state={state} ritual={ritual} onRetry={session.retry} />
+            <Failure state={state} copy={copy} onRetry={session.retry} />
           ) : open && aura ? (
             <Revealed aura={aura} playing={playing} />
           ) : (
             <div ref={waitingRef} className="waiting">
-              <Waiting found={songs.length > 0} ritual={ritual} />
+              <Waiting label={songs.length ? copy.waiting : "Procurando"} />
             </div>
           )}
         </div>

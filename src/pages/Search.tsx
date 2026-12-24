@@ -1,13 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Song } from "../core/song";
-import { homeStore, isSearching, ritualPath, SLOT_NAMES, useHome, type HomeStore } from "../services/home";
+import { homeStore, isSearching, SLOT_NAMES, trayPath, useHome, type HomeMode, type HomeStore } from "../services/home";
 import { createHomeMotion, type HomeMotion } from "../ui/homeMotion";
 import { Star } from "../ui/Engraving";
 import { IconClose, IconSearch } from "../ui/Icons";
 import { ModeSwitch } from "../ui/ModeSwitch";
 import { RitualTray } from "../ui/RitualTray";
 import { SongList } from "../ui/SongList";
+
+const LINES: Record<HomeMode, string> = {
+  track: "a música, por dentro",
+  synastry: "duas músicas, um encontro",
+  ritual: "três músicas, uma só aura",
+};
 
 interface SearchProps {
   onPick: (songs: Song[], origin: Element) => void;
@@ -25,7 +31,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
   const ghostsRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HomeMotion | null>(null);
   const searching = isSearching({ query });
-  const ritual = mode === "ritual";
+  const gathering = mode !== "track";
   const nextSlot = slots.indexOf(null);
 
   useLayoutEffect(() => {
@@ -58,7 +64,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
   }, [store]);
 
   const pick = (song: Song, button: HTMLButtonElement) => {
-    if (ritual) {
+    if (gathering) {
       store.add(song);
       return;
     }
@@ -67,7 +73,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
   };
 
   const reveal = (button: HTMLElement) => {
-    if (ritualPath(slots)) onPick(slots.filter((song): song is Song => song !== null), button);
+    if (trayPath(slots)) onPick(slots.filter((song): song is Song => song !== null), button);
   };
 
   const submit = (event: FormEvent) => {
@@ -81,7 +87,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
   };
 
   const announcement = status === "ready" ? `${results.length} ${results.length === 1 ? "música encontrada" : "músicas encontradas"}` : "";
-  const label = ritual && nextSlot >= 0 ? `Busque a música do ${SLOT_NAMES[nextSlot].toLowerCase()}` : "Busque uma música";
+  const label = !gathering || nextSlot < 0 ? "Busque uma música" : mode === "ritual" ? `Busque a música do ${SLOT_NAMES[nextSlot].toLowerCase()}` : `Busque a ${["primeira", "segunda"][nextSlot]} música`;
 
   return (
     <main ref={rootRef} className="home" data-view={searching ? "results" : "welcome"} data-mode={mode} data-arrival={arrival}>
@@ -99,7 +105,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
           )}
           {!searching && (
             <p key={mode} className="home-line micro" data-part={`line:${mode}`}>
-              {ritual ? "três músicas, uma só aura" : "a música, por dentro"}
+              {LINES[mode]}
             </p>
           )}
         </header>
@@ -126,7 +132,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
         </form>
       </div>
 
-      <div key={searching ? "results" : "welcome"} className="home-sheet" data-list={searching || undefined} data-block="" data-move={searching ? "sheet" : undefined} data-part={searching ? "sheet" : undefined}>
+      <div key={searching ? "results" : "welcome"} id="home-panel" role="tabpanel" aria-label={LINES[mode]} className="home-sheet" data-list={searching || undefined} data-block="" data-move={searching ? "sheet" : undefined} data-part={searching ? "sheet" : undefined}>
         <section
           ref={resultsRef}
           className="home-results"
@@ -150,7 +156,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
               ))}
             </ul>
           )}
-          {searching && results.length > 0 && <SongList songs={results} slots={ritual ? slots : undefined} onPick={pick} />}
+          {searching && results.length > 0 && <SongList songs={results} slots={gathering ? slots : undefined} onPick={pick} />}
           {searching && status === "loading" && !results.length && <p className="home-note" data-part="note:loading">Procurando…</p>}
           {searching && status === "empty" && (
             <p className="home-note" role="status" data-part="note:empty">
@@ -169,7 +175,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
       </div>
 
       <div className="home-bottom" data-block="">
-        {ritual && <RitualTray slots={slots} notice={notice} onRemove={store.remove} onReveal={reveal} />}
+        {gathering && <RitualTray key={mode} kind={mode} slots={slots} notice={notice} onRemove={store.remove} onReveal={reveal} />}
         <footer className="home-foot">
           <Link to="/privacidade">
             <span>Privacidade</span>

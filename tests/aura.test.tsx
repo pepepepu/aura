@@ -151,6 +151,44 @@ describe("tela da aura", () => {
   });
 });
 
+describe("tela da sinastria", () => {
+  it("revela o encontro com cabeçalho, gravura e duas faixas", async () => {
+    open("/sinastria/13-11");
+    await flush();
+    expect(session.getState().aura!.kind).toBe("synastry");
+    const markup = render("/sinastria/13-11");
+    expect(textOf(markup)).toContain("Sinastria · Encontro");
+    expect(markup).toContain('data-figure="vesica"');
+    expect(markup).toContain('aria-label="Músicas do encontro"');
+    expect(markup.match(/class="track-step"/g)).toHaveLength(2);
+    expect(markup.match(/class="track-title"/g)).toHaveLength(1);
+    expect(markup).toContain("<span>Compartilhar</span>");
+    const second = renderToStaticMarkup(<TrackList songs={[SONGS[2], SONGS[0]]} tracks={null} listening={{ state: "playing", url: SONGS[0].previewUrl }} onListen={() => undefined} />);
+    expect(second).toContain('aria-pressed="true" aria-label="02, Faixa 11"');
+    expect(second).toContain('aria-label="Pausar Faixa 11"');
+  });
+
+  it("separa falha de rede, música ausente e endereço inválido", async () => {
+    findSongs.mockRejectedValueOnce(new Error("rede"));
+    open("/sinastria/11-12");
+    await flush();
+    expect(render("/sinastria/11-12")).toContain("Tentar novamente");
+    session.retry();
+    await flush();
+    expect(session.getState().status).toBe("ready");
+    open("/sinastria/11-99");
+    await flush();
+    expect(render("/sinastria/11-99")).toContain("Esse encontro não existe");
+    findSongs.mockClear();
+    for (const path of ["/sinastria/11", "/sinastria/11-11", "/sinastria/11-12-13", "/sinastria/a-b"]) {
+      open(path);
+      expect(session.getState().status).toBe("invalid");
+      expect(render(path)).toContain("duas músicas diferentes");
+    }
+    expect(findSongs).not.toHaveBeenCalled();
+  });
+});
+
 describe("prancha editorial", () => {
   const draw = async (path: string) => {
     open(path);
@@ -174,8 +212,8 @@ describe("prancha editorial", () => {
 
   it("grava em traço fino, sem preenchimento e fora da leitura de tela", async () => {
     const plate = await draw("/musica/11");
-    const drawings = (["orbit", "eclipse", "sun", "horizon", "triad"] as const).map((figure) => renderToStaticMarkup(<Engraving plate={{ ...plate, figure }} playing={false} />));
-    expect(new Set(drawings).size).toBe(5);
+    const drawings = (["orbit", "eclipse", "sun", "horizon", "vesica", "triad"] as const).map((figure) => renderToStaticMarkup(<Engraving plate={{ ...plate, figure }} playing={false} />));
+    expect(new Set(drawings).size).toBe(6);
     for (const markup of drawings) {
       expect(markup).toMatch(/fill="none" stroke="currentColor" stroke-width="0.9"/);
       expect(markup).toContain('aria-hidden="true"');
@@ -328,13 +366,14 @@ describe("rotas", () => {
     expect(redirectOf("/dna/1440857781")).toBe("/musica/1440857781");
     for (const path of ["/scan", "/ler", "/album/99", "/dna/abc", "/qualquer/coisa"]) expect(redirectOf(path)).toBe("/");
     for (const path of ["/privacy-policy", "/terms-and-conditions"]) expect(redirectOf(path)).toBe("/privacidade");
-    for (const path of ["/", "/musica/11", "/ritual/11-12-13", "/privacidade"]) expect(redirectOf(path)).toBeNull();
+    for (const path of ["/", "/musica/11", "/sinastria/11-12", "/ritual/11-12-13", "/privacidade"]) expect(redirectOf(path)).toBeNull();
   });
 });
 
 describe("cópia do link", () => {
   it("monta o endereço da música e do ritual", () => {
     expect(auraPath(["11"])).toBe("/musica/11");
+    expect(auraPath(["11", "12"])).toBe("/sinastria/11-12");
     expect(auraLink(["11", "12", "13"], "https://aaauraaa.vercel.app")).toBe("https://aaauraaa.vercel.app/ritual/11-12-13");
   });
 

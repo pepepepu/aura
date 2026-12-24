@@ -6,9 +6,10 @@ import { hashString, seeded } from "./hash";
 import { tintFor, type Tint } from "./ink";
 import type { Palette, Swatch } from "./palette";
 import type { SongTitle } from "./song";
+import { readSynastry } from "./synastry";
 import { MIN_TRUSTED_PULSE, chromaOf, essenceOf, fuseEssences, readSymbols, relate, type Essence, type Relation, type SymbolicReading } from "./symbols";
 
-export type AuraKind = "track" | "ritual";
+export type AuraKind = "track" | "synastry" | "ritual";
 export type AuraSource = "audio" | "partial" | "seed";
 
 export interface AuraTrackInput {
@@ -83,10 +84,12 @@ export interface Aura {
   relation: Relation | null;
 }
 
+export type SynastryIds = [string, string];
 export type RitualIds = [string, string, string];
 
+export const SYNASTRY_SIZE = 2;
 export const RITUAL_SIZE = 3;
-const RITUAL_SEPARATOR = "-";
+const ID_SEPARATOR = "-";
 const SONG_ID = /^[1-9]\d{0,14}$/;
 
 const COLORS_PER_AURA = 3;
@@ -101,22 +104,28 @@ const STAGING: Record<AuraRole, { reach: number; radius: number; lift: number }>
   halo: { reach: 0.13, radius: 0.62, lift: 0.05 },
   veil: { reach: 0.4, radius: 0.6, lift: 0 },
 };
+const MEETING = { core: { reach: 0.17, radius: 0.42, y: 0.4 }, halo: { reach: 0.21, radius: 0.5, y: 0.46 } };
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
 const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export function encodeRitualIds(ids: readonly string[]): string | null {
-  if (ids.length !== RITUAL_SIZE || !ids.every((id) => SONG_ID.test(id)) || new Set(ids).size !== RITUAL_SIZE) return null;
-  return ids.join(RITUAL_SEPARATOR);
+function encodeIds(ids: readonly string[], size: number): string | null {
+  if (ids.length !== size || !ids.every((id) => SONG_ID.test(id)) || new Set(ids).size !== size) return null;
+  return ids.join(ID_SEPARATOR);
 }
 
-export function parseRitualIds(value: string | null | undefined): RitualIds | null {
+function parseIds(value: string | null | undefined, size: number): string[] | null {
   if (!value) return null;
-  const ids = value.split(RITUAL_SEPARATOR);
-  return encodeRitualIds(ids) === null ? null : (ids as RitualIds);
+  const ids = value.split(ID_SEPARATOR);
+  return encodeIds(ids, size) === null ? null : ids;
 }
+
+export const encodeRitualIds = (ids: readonly string[]) => encodeIds(ids, RITUAL_SIZE);
+export const parseRitualIds = (value: string | null | undefined) => parseIds(value, RITUAL_SIZE) as RitualIds | null;
+export const encodeSynastryIds = (ids: readonly string[]) => encodeIds(ids, SYNASTRY_SIZE);
+export const parseSynastryIds = (value: string | null | undefined) => parseIds(value, SYNASTRY_SIZE) as SynastryIds | null;
 
 interface Tone extends ColorSource {
   origin: "cover" | "derived";
@@ -182,6 +191,24 @@ function blendLights(tones: Tone[], palettes: readonly Palette[]): { lights: Aur
 export function rolesOf(colors: readonly string[]): AuraRole[] {
   const order = [...colors.keys()].sort((a, b) => relativeLuminance(colors[b]) - relativeLuminance(colors[a]) || a - b);
   return colors.map((_, i) => (["core", "halo"] as const)[order.indexOf(i)] ?? "veil");
+}
+
+export function pairRolesOf(lights: readonly AuraLight[]): AuraRole[] {
+  const order = [...lights.keys()].sort((a, b) => relativeLuminance(lights[b].color) - relativeLuminance(lights[a].color) || a - b);
+  const [core] = order;
+  const halo = order.find((i) => lights[i].track !== lights[core].track) ?? order[1];
+  return lights.map((_, i) => (i === core ? "core" : i === halo ? "halo" : "veil"));
+}
+
+function meet(layers: AuraLayer[], roles: AuraRole[]): AuraLayer[] {
+  const core = layers[roles.indexOf("core")];
+  const side = core.track === 0 ? -1 : 1;
+  return layers.map((layer, i) => {
+    const role = roles[i];
+    if (role === "veil") return { ...layer, role, radius: STAGING.veil.radius };
+    const { reach, radius, y } = MEETING[role];
+    return { ...layer, role, radius, x: round(0.5 + side * (role === "core" ? reach : -reach) + (layer.x - 0.5) * 0.1), y: round(y + (layer.y - 0.5) * 0.1) };
+  });
 }
 
 function placeLayers(tones: AuraLight[], seed: number, motion: AuraMotion): AuraLayer[] {
@@ -316,6 +343,33 @@ export function buildRitualAura(inputs: readonly [AuraTrackInput, AuraTrackInput
     tracks,
     field: { layers, motion, ...tokens, ...blendFrames(tracks) },
     symbols: readSymbols(essence, relation),
+    relation,
+  };
+}
+
+export function buildSynastryAura(inputs: readonly [AuraTrackInput, AuraTrackInput]): Aura {
+  const id = encodeSynastryIds(inputs.map((input) => input.song.id));
+  if (id === null) throw new RangeError("A sinastria precisa de duas músicas diferentes");
+  const seed = hashString(`sinastria:${id}`);
+  const tracks = inputs.map(trackOf);
+  const [first, second] = inputs.map((input, i) => essenceOf(input.sound, input.palette, tracks[i].duration, hashString(`aura:${input.song.id}`)));
+  const essence = fuseEssences([first, second], seed);
+  const relation = relate([first, second]);
+  const motion = motionOf(essence);
+  const { lights, tokens } = blendLights(
+    leadsOf(inputs.map((input, i) => tonesOf(input.palette, i ? second : first, i))),
+    inputs.map((input) => input.palette),
+  );
+  const heard = tracks.filter((track) => track.source === "audio").length;
+  return {
+    kind: "synastry",
+    id,
+    duration: tracks.reduce((sum, track) => sum + track.duration, 0),
+    source: heard === SYNASTRY_SIZE ? "audio" : heard ? "partial" : "seed",
+    audioCoverage: heard / SYNASTRY_SIZE,
+    tracks,
+    field: { layers: meet(placeLayers(lights, seed, motion), pairRolesOf(lights)), motion, ...tokens, ...blendFrames(tracks) },
+    symbols: readSynastry([first, second], essence, relation),
     relation,
   };
 }

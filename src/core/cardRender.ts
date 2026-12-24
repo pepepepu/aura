@@ -60,6 +60,7 @@ const READING: Face = { size: 50, italic: true, spacing: 0.01 };
 const SONG: Face = { size: 44, spacing: 0.01 };
 const ARTIST: Face = { size: 37, italic: true, spacing: 0.01 };
 const LINE: Face = { size: 32, spacing: 0.01 };
+const PAIR: Face = { size: 38, spacing: 0.01 };
 const STEP: Face = { size: 24, weight: 500, spacing: 0.06 };
 const MARK: Face = { size: 58, italic: true, spacing: -0.02 };
 
@@ -272,25 +273,25 @@ export function createCardRenderer({ aura, songs, covers }: CardInput, { createC
     const top = FOOT + 34;
     ctx.fillStyle = field.ink;
     const mark = write(ctx, "aura", CARD.width - MARGIN, top + 74, MARK, "right");
-    const ritual = songs.length > 1;
-    const shown = ritual || thumbs[0] ? (ritual ? songs.length : 1) : 0;
-    const visible = thumbs.some(Boolean) ? shown : 0;
+    const visible = thumbs.some(Boolean) ? songs.length : 0;
     for (let i = 0; i < visible; i++) paintThumb(ctx, i, MARGIN + i * (THUMB + 14), top);
     const left = MARGIN + (visible ? visible * (THUMB + 14) + 16 : 0);
     const room = CARD.width - MARGIN - mark - 36 - left;
-    if (!ritual) {
+    if (songs.length === 1) {
       ctx.fillStyle = field.ink;
       write(ctx, shorten(ctx, songs[0].title, SONG, room), left, top + 46, SONG);
       ctx.fillStyle = field.inkSoft;
       write(ctx, shorten(ctx, songs[0].artist, ARTIST, room), left, top + 94, ARTIST);
       return;
     }
+    const pair = songs.length === 2;
+    const face = pair ? PAIR : LINE;
     songs.forEach(({ title }, i) => {
-      const y = top + 26 + i * 41;
+      const y = pair ? top + 42 + i * 52 : top + 26 + i * 41;
       ctx.fillStyle = field.inkSoft;
       write(ctx, `0${i + 1}`, left, y, STEP);
       ctx.fillStyle = field.ink;
-      write(ctx, shorten(ctx, title, LINE, room - 44), left + 44, y, LINE);
+      write(ctx, shorten(ctx, title, face, room - 44), left + 44, y, face);
     });
   };
 

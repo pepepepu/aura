@@ -1,4 +1,4 @@
-import { coverLights, echoOf, rolesOf, type AuraField, type AuraLayer, type AuraLight, type AuraTokens, type CoverSource } from "./aura";
+import { coverLights, echoOf, pairRolesOf, RITUAL_SIZE, rolesOf, SYNASTRY_SIZE, type AuraField, type AuraLayer, type AuraLight, type AuraTokens, type CoverSource } from "./aura";
 import { HOME_COLORS } from "./homeColors";
 import { tintFor } from "./ink";
 
@@ -8,6 +8,7 @@ export interface SlottedCover extends CoverSource {
 
 export interface HomeScene {
   ritual: boolean;
+  seats?: number;
   searching: boolean;
   covers: SlottedCover[];
 }
@@ -24,7 +25,7 @@ const HOME_TOKENS: AuraTokens = {
 
 type Placement = { core: Place; halo: Place; veils: [Place, Place] };
 
-const SETTINGS: Record<"rest" | "search" | "altar", Placement> = {
+const SETTINGS: Record<"rest" | "search" | "altar" | "meeting", Placement> = {
   rest: {
     core: [0.5, 0.36, 0.44],
     halo: [0.56, 0.46, 0.66],
@@ -49,14 +50,22 @@ const SETTINGS: Record<"rest" | "search" | "altar", Placement> = {
       [0.06, 0.1, 0.52],
     ],
   },
+  meeting: {
+    core: [0.32, 0.38, 0.46],
+    halo: [0.72, 0.46, 0.56],
+    veils: [
+      [0.5, 1, 0.56],
+      [0.96, 0.04, 0.5],
+    ],
+  },
 };
 
 const PHASES = [0.12, 0.45, 0.71, 0.3];
 const RHYTHMS = [0.62, 0.7, 0.55, 0.8];
 
-function placeLights(lights: AuraLight[], { core, halo, veils }: Placement): AuraLayer[] {
+function placeLights(lights: AuraLight[], pair: boolean, { core, halo, veils }: Placement): AuraLayer[] {
   const all = [...lights, echoOf(lights)];
-  const roles = rolesOf(all.map(({ color }) => color));
+  const roles = pair ? pairRolesOf(all) : rolesOf(all.map(({ color }) => color));
   const free = [...veils];
   return all.map(({ color, weight, track, origin }, i) => {
     const role = roles[i];
@@ -67,12 +76,14 @@ function placeLights(lights: AuraLight[], { core, halo, veils }: Placement): Aur
 
 export function homeFieldFor(scene: HomeScene): AuraField {
   const covers = scene.ritual ? scene.covers : [];
-  const stage = covers.length / 3;
+  const seats = scene.seats ?? RITUAL_SIZE;
+  const meeting = scene.ritual && seats === SYNASTRY_SIZE;
+  const stage = covers.length / seats;
   const { lights, tokens } = covers.length ? coverLights(covers) : { lights: HOME_LIGHTS, tokens: HOME_TOKENS };
   const placed = lights.map((light) => (covers[light.track] ? { ...light, weight: light.origin === "cover" ? 0.36 : 0.28, track: covers[light.track].slot } : light));
   return {
     ...tokens,
-    layers: placeLights(placed, scene.ritual ? SETTINGS.altar : scene.searching ? SETTINGS.search : SETTINGS.rest),
+    layers: placeLights(placed, meeting && covers.length === SYNASTRY_SIZE, meeting ? SETTINGS.meeting : scene.ritual ? SETTINGS.altar : scene.searching ? SETTINGS.search : SETTINGS.rest),
     motion: {
       breathRate: 0.08 + 0.03 * stage,
       driftSpeed: (scene.searching ? 0.16 : 0.26) + (scene.ritual ? 0.06 : 0) + 0.2 * stage,

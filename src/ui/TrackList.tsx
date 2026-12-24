@@ -15,7 +15,7 @@ const isActive = (song: Song, { url }: Listening) => song.previewUrl !== null &&
 
 export function TrackList({ songs, tracks, listening, onListen }: TrackListProps) {
   const [picked, setPicked] = useState(() => Math.max(0, songs.findIndex((song) => isActive(song, listening))));
-  const ritual = songs.length > 1;
+  const several = songs.length > 1;
   const song = songs[picked];
   const playing = isActive(song, listening) && listening.state === "playing";
   const action = playing ? "Pausar" : "Ouvir";
@@ -26,8 +26,8 @@ export function TrackList({ songs, tracks, listening, onListen }: TrackListProps
   };
 
   return (
-    <section className="tracks" aria-label={ritual ? "Músicas do ritual" : "Música"} data-ritual={ritual || undefined}>
-      {ritual ? (
+    <section className="tracks" aria-label={["Música", "Músicas do encontro", "Músicas do ritual"][songs.length - 1]} data-several={several || undefined}>
+      {several ? (
         <div className="track-steps" role="group" aria-label="Escolher a faixa">
           {songs.map(({ id, title, cover }, i) => (
             <button key={id} type="button" className="track-step" aria-pressed={i === picked} aria-label={`0${i + 1}, ${title}`} onClick={() => pick(i)}>
@@ -40,7 +40,7 @@ export function TrackList({ songs, tracks, listening, onListen }: TrackListProps
       )}
       <div key={song.id} className="track-text">
         <p className="track-title">
-          {ritual && <span className="track-number">{`0${picked + 1}`}</span>}
+          {several && <span className="track-number">{`0${picked + 1}`}</span>}
           {song.title}
         </p>
         <p className="track-line">

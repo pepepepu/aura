@@ -56,6 +56,20 @@ const DRAWINGS: Record<Figure, (plate: Plate) => Stroke[]> = {
     { d: rays(36, RADIUS + 104, RADIUS + 122, 180, 180), drop: 90 },
     starAt(0, 58 - RADIUS - 90, tilt * 1.5 - 62, 90),
   ],
+  vesica: ({ tilt, spread }) => {
+    const turn = tilt / 5;
+    const reach = 96 + spread * 1.7;
+    const crossing = Math.sqrt(RADIUS ** 2 - reach ** 2);
+    return [
+      { d: circle(RADIUS), turn, x: -reach },
+      { d: circle(RADIUS), turn, x: reach },
+      { d: ellipse(RADIUS, 74), turn, x: -reach },
+      { d: ellipse(RADIUS, 74), turn, x: reach },
+      bead(-reach - RADIUS, 0, turn),
+      bead(reach + RADIUS, 0, turn),
+      starAt(0, -crossing, turn),
+    ];
+  },
   triad: ({ tilt, spread }) => [
     { d: circle(RADIUS) },
     ...[0, 120, 240].flatMap((angle) => [{ d: circle(RADIUS - 70 - spread), turn: tilt / 2 + angle, y: -64 - spread }, bead(0, -RADIUS, tilt / 2 + angle)]),

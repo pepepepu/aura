@@ -1,15 +1,16 @@
 import { gsap } from "gsap";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import type { HomeMode } from "../services/home";
 import { reducedMotion } from "./atmosphere";
 
 const MODES: { id: HomeMode; label: string }[] = [
   { id: "track", label: "Uma música" },
+  { id: "synastry", label: "Sinastria" },
   { id: "ritual", label: "Ritual de 3" },
 ];
 
 function reach(group: HTMLElement): { left: number; right: number } | null {
-  const label = group.querySelector<HTMLElement>('[aria-pressed="true"] span');
+  const label = group.querySelector<HTMLElement>('[aria-selected="true"] span');
   if (!label) return null;
   const left = label.offsetLeft;
   return { left, right: group.clientWidth - left - label.offsetWidth };
@@ -52,10 +53,21 @@ export function ModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (mode
     };
   }, []);
 
+  const walk = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = MODES.findIndex(({ id }) => id === mode);
+    const steps: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: MODES.length - 1 };
+    const next = steps[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const { id } = MODES[(next + MODES.length) % MODES.length];
+    onChange(id);
+    groupRef.current?.querySelector<HTMLElement>(`[data-mode="${id}"]`)?.focus({ preventScroll: true });
+  };
+
   return (
-    <div ref={groupRef} className="mode-switch" role="group" aria-label="Modo de leitura" data-move="switch">
+    <div ref={groupRef} className="mode-switch" role="tablist" aria-label="Modo de leitura" data-move="switch" onKeyDown={walk}>
       {MODES.map(({ id, label }) => (
-        <button key={id} type="button" className="mode-option" aria-pressed={mode === id} onClick={() => onChange(id)}>
+        <button key={id} type="button" role="tab" className="mode-option" aria-selected={mode === id} aria-controls="home-panel" tabIndex={mode === id ? 0 : -1} data-mode={id} onClick={() => onChange(id)}>
           <span>{label}</span>
         </button>
       ))}
