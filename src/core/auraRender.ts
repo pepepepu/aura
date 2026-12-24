@@ -23,6 +23,7 @@ export interface AuraDrawOptions extends AuraPaintOptions {
   detail?: number;
   grainTime?: number;
   grainSize?: number;
+  share?: number;
 }
 
 export interface PreparedLayer {
@@ -49,8 +50,8 @@ export interface PreparedAura {
   drift: number;
 }
 
-export type AuraWashOptions = Omit<AuraDrawOptions, "grainTime" | "grainSize">;
-export type AuraGrainOptions = Pick<AuraDrawOptions, "width" | "height" | "grainTime" | "grainSize">;
+export type AuraWashOptions = Omit<AuraDrawOptions, "grainTime" | "grainSize" | "share">;
+export type AuraGrainOptions = Pick<AuraDrawOptions, "width" | "height" | "grainTime" | "grainSize" | "share">;
 
 export interface AuraRenderer {
   wash(ctx: CanvasRenderingContext2D, options: AuraWashOptions): void;
@@ -369,14 +370,13 @@ export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLC
     ctx.restore();
   };
 
-  const grain = (ctx: CanvasRenderingContext2D, { width, height, grainTime = 0, grainSize = 1 }: AuraGrainOptions) => {
-    const strength = GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
+  const grain = (ctx: CanvasRenderingContext2D, { width, height, grainTime = 0, grainSize = 1, share: amount = 1 }: AuraGrainOptions) => {
+    const strength = amount * GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
     const random = seeded(Math.floor(finite(grainTime) * GRAIN_FPS) + 1);
     const dx = Math.floor(random() * GRAIN_TILE);
     const dy = Math.floor(random() * GRAIN_TILE);
     const scale = Math.max(1, grainSize);
     ctx.save();
-    ctx.globalCompositeOperation = "source-over";
     ctx.imageSmoothingEnabled = false;
     ctx.scale(scale, scale);
     ctx.translate(-dx, -dy);

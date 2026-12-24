@@ -29,7 +29,7 @@ export default function Aura() {
   const [shown, setShown] = useState(location);
   const [pulse, setPulse] = useState<AuraPulse | null>(null);
   const pageRef = useRef<HTMLDivElement>(null);
-  const filmRef = useRef<HTMLDivElement>(null);
+  const skyRef = useRef<HTMLDivElement>(null);
   const arrivedRef = useRef(shown.pathname);
   const target = useMemo(() => readTarget(location.pathname), [location.pathname]);
   const session = useAura();
@@ -48,7 +48,7 @@ export default function Aura() {
   }, [session, listening.url]);
 
   useLayoutEffect(() => {
-    if (filmRef.current) filmRef.current.style.backgroundImage = filmTexture();
+    skyRef.current?.style.setProperty("--film", filmTexture());
   }, []);
 
   useLayoutEffect(() => {
@@ -91,7 +91,7 @@ export default function Aura() {
   );
 
   return (
-    <div className="sky">
+    <div ref={skyRef} className="sky">
       <div className="sky-field">
         <AuraField paused={filming} field={field} pulse={pulse} sound={sound} getAudioTime={preview.getTime} onTint={tintAtmosphere} />
       </div>
@@ -104,7 +104,7 @@ export default function Aura() {
           <Route path="/privacidade" element={<Legal />} />
         </Routes>
       </div>
-      <div ref={filmRef} className="sky-film" aria-hidden="true" />
+      <div className="sky-film" aria-hidden="true" />
     </div>
   );
 }

@@ -57,6 +57,9 @@ export const INNER = CARD.width - MARGIN * 2;
 export const CROWN = 128;
 export const FOOT = 1776;
 
+const TITLE_WIDTH = 820;
+const READING_WIDTH = 740;
+const NUMBER = { size: 728, width: 760 };
 export const TITLE_LEADING = 1.05;
 
 export const INDEX: Face = { size: 28, weight: 500, spacing: 0.2 };
@@ -167,25 +170,27 @@ export function layoutFront(ctx: Context, { symbols: { number, archetype, readin
   const top = CROWN;
   const bottom = rule - 56;
   for (let shrink = 1; ; shrink -= 0.02) {
-    const numeral: Face = { size: (number.length > 3 ? 680 : 940) * shrink, spacing: -0.055 };
-    const title: Face = { size: 146 * Math.max(0.72, shrink), spacing: -0.02 };
-    const verse: Face = { size: Math.round((songs > 2 ? 64 : 70) * Math.max(0.84, shrink)), italic: true };
-    const titleLines = wrap(ctx, archetype, title, INNER);
-    const readingLines = sentencesOf(reading).flatMap((sentence) => wrap(ctx, sentence, verse, INNER - 40));
+    const numeral: Face = { size: NUMBER.size * shrink, spacing: -0.055 };
+    numeral.size *= Math.min(1, (NUMBER.width * shrink) / measure(ctx, number, numeral));
+    const title: Face = { size: 116 * Math.max(0.72, shrink), spacing: -0.02 };
+    if (wrap(ctx, archetype, title, TITLE_WIDTH).length > 1) title.size *= 0.965;
+    const verse: Face = { size: Math.round([48, 46, 45][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
+    const titleLines = wrap(ctx, archetype, title, TITLE_WIDTH);
+    const readingLines = sentencesOf(reading).flatMap((sentence) => wrap(ctx, sentence, verse, READING_WIDTH));
     ctx.font = fontOf(numeral);
     const box = ctx.measureText(number);
     const reach = (box.actualBoundingBoxAscent + box.actualBoundingBoxDescent) / 2;
-    const leading = verse.size * 1.2;
+    const leading = verse.size * 1.34;
     const titleHeight = titleLines.length * title.size * TITLE_LEADING;
     const readingHeight = readingLines.length * leading;
-    const gaps = { head: 74 * shrink, seal: 146 * Math.max(0.8, shrink), verse: 26 };
+    const gaps = { head: 74 * shrink, seal: 146 * Math.max(0.8, shrink), verse: 34 };
     const total = gaps.head + reach * 2 + gaps.seal + titleHeight + gaps.verse + readingHeight;
-    if ((total > bottom - top || measure(ctx, number, numeral) > INNER) && shrink > 0.5) continue;
+    if (total > bottom - top && shrink > 0.5) continue;
     const spare = Math.max(0, bottom - top - total);
-    const middle = top + gaps.head + spare * 0.4 + reach;
-    const sealSpace = gaps.seal + spare * 0.16;
+    const middle = top + gaps.head + spare * 0.36 + reach;
+    const sealSpace = gaps.seal + spare * 0.12;
     const titleTop = middle + reach + sealSpace;
-    const readingTop = titleTop + titleHeight + gaps.verse + spare * 0.1;
+    const readingTop = titleTop + titleHeight + gaps.verse + spare * 0.06;
     return { number: numeral, title, titleLines, middle, reach, radius: Math.min(middle - top - 4, 540), seal: middle + reach + sealSpace / 2, titleTop, reading: verse, readingLines, readingTop, leading, end: readingTop + readingHeight, rule, row, thumb };
   }
 }

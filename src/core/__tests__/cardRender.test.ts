@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
-import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, type CardFace } from "../cardLayout";
-import { actAt, backFieldOf, createCardRenderer, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
-import { contrastRatio, hexToRgb } from "../color";
+import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, measure, type CardFace } from "../cardLayout";
+import { actAt, backFieldOf, createCardRenderer, exposureAt, focusAt, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
+import { GRAIN_PEAK, paintGrain } from "../auraRender";
+import { contrastRatio, hexToRgb, rgbToHex } from "../color";
 import { versoOf } from "../engraving";
 import { paletteFromPixels } from "../palette";
 import { plateOf } from "../plate";
@@ -11,6 +12,7 @@ interface Call {
   name: string;
   args: unknown[];
   font: string;
+  fill: string;
 }
 
 function fakeCanvas(calls: Call[]): HTMLCanvasElement {
@@ -31,7 +33,7 @@ function fakeCanvas(calls: Call[]): HTMLCanvasElement {
       name in target
         ? target[name]
         : (...args: never[]) => {
-            calls.push({ name, args, font: String(state.font) });
+            calls.push({ name, args, font: String(state.font), fill: String(state.fillStyle) });
             return known[name]?.(...args);
           },
   });
@@ -119,7 +121,7 @@ describe("cartão de duas faces", () => {
     expect(front.match(/LôBorges/g)).toHaveLength(input.songs.length);
     if (input.songs.length > 1) for (const i of input.songs.keys()) expect(front).toContain(`0${i + 1}Canção`);
     expect(front.endsWith(`aura${COLOPHON}`)).toBe(true);
-    expect(textOf(input, "back")).toMatch(/^aura([IVX]+)\1\d/);
+    expect(textOf(input, "back")).toMatch(/^(aura([IVX]+)\2)\1+$/);
   });
 
   it("distribui a frente de ponta a ponta sem encostar nos filetes", () => {
@@ -137,7 +139,7 @@ describe("cartão de duas faces", () => {
         expect(plan.readingTop).toBeGreaterThan(plan.titleTop + plan.titleLines.length * plan.title.size);
         expect(plan.end).toBeLessThanOrEqual(plan.rule - 55);
         expect(plan.rule + 34 + plan.row * songs).toBeLessThan(FOOT - 55);
-        expect(plan.reading.size).toBeGreaterThanOrEqual(50);
+        expect(plan.reading.size).toBeGreaterThanOrEqual(38);
       }
     }
   });
@@ -260,7 +262,9 @@ describe("virada do cartão", () => {
     renderer.drawScene(target, 0.1);
     calls.length = 0;
     renderer.drawScene(target, 0.38);
-    expect(calls.some(({ name, args }) => (name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}`) || name === "clearRect")).toBe(false);
+    expect(calls.some(({ name }) => name === "clearRect")).toBe(false);
+    const blocks = calls.filter(({ name, args }) => name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}`);
+    for (const { fill } of blocks) expect(Number(/, ([\d.e-]+)\)$/.exec(fill)![1])).toBeLessThan(0.02);
     expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === CARD.width && args[4] === CARD.height)).toBe(true);
     calls.length = 0;
     renderer.drawScene(target, 0.38, true);
@@ -323,15 +327,94 @@ describe("virada do cartão", () => {
     expect(new Set(Array.from({ length: 12 }, (_, i) => variantOf(i))).size).toBe(4);
   });
 
-  it("solta número, arquétipo e leitura cada um no seu passo, com a imagem salva sempre firme", () => {
+  it("mantém as letras no mesmo lugar em todas as folhas da frente", () => {
     const { calls, renderer, target } = setup(CASES[0][1]);
     renderer.drawFace(target, "front");
-    const turns = calls.filter(({ name, args }) => name === "rotate" && Math.abs(Number(args[0])) > 0 && Math.abs(Number(args[0])) <= (0.15 * Math.PI) / 180);
-    expect(turns.length).toBeGreaterThanOrEqual(9);
-    const print = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!;
-    calls.length = 0;
+    const { number, archetype } = CASES[0][1].aura.symbols;
+    expect(joined(calls).split(packed(archetype))).toHaveLength(2);
+    expect(joined(calls).indexOf(number)).toBe(0);
+    const firstPrint = calls.findIndex(({ name }) => name === "fillText");
+    const lastPrint = calls.map(({ args }) => args[0]).lastIndexOf(COLOPHON.at(-1)!);
+    expect(calls.slice(firstPrint, lastPrint).some(({ name }) => name === "rotate")).toBe(false);
+  });
+
+  it("morde a tinta com o mesmo grão do fundo, depois de escrever tudo", () => {
+    const order: { step: string; target: number }[] = [];
+    const canvases: HTMLCanvasElement[] = [];
+    const createCanvas = () => {
+      const index = canvases.length;
+      const canvas = fakeCanvas([]);
+      const context = canvas.getContext("2d")!;
+      const spied = new Proxy(context, {
+        get: (from, name: string) => {
+          if (name === "fillText" || name === "fillRect") return () => order.push({ step: `${name}:${from.globalCompositeOperation ?? "source-over"}`, target: index });
+          return from[name as keyof CanvasRenderingContext2D];
+        },
+        set: (from, name: string, value) => Reflect.set(from, name, value),
+      });
+      const made = { width: 0, height: 0, getContext: () => spied } as unknown as HTMLCanvasElement;
+      canvases.push(made);
+      return made;
+    };
+    const renderer = createCardRenderer(CASES[0][1], { createCanvas, createPath: () => ({}) as Path2D, measurePath: () => 100 });
+    const target = fakeCanvas([]);
+    target.width = CARD.width;
+    target.height = CARD.height;
     renderer.drawFace(target, "front");
-    expect(calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0]).toBe(print.args[0]);
+    const bites = order.map(({ step }, i) => (step === "fillRect:source-atop" ? i : -1)).filter((i) => i >= 0);
+    expect(bites.length).toBeGreaterThanOrEqual(8);
+    const words = order.map(({ step }, i) => (step.startsWith("fillText") ? i : -1)).filter((i) => i >= 0);
+    expect(bites[0]).toBeGreaterThan(words[0]);
+    expect(new Set(bites.map((i) => order[i].target)).size).toBe(1);
+  });
+
+  it("mantém a tinta com contraste AA mesmo sob o grão mais forte", () => {
+    const share = 0.62;
+    for (const [, { aura }] of CASES) {
+      const { ink, layers, polarity } = aura.field;
+      const grain = polarity === "radiant" ? 255 : 0;
+      const tile = new Uint8ClampedArray(64 * 64 * 4);
+      paintGrain(tile, 64, polarity === "radiant");
+      let cover = 0;
+      for (let i = 3; i < tile.length; i += 4) cover += tile[i] / 255 / (tile.length / 4);
+      const amount = cover * share * GRAIN_PEAK;
+      const { r, g, b } = hexToRgb(ink);
+      const bitten = rgbToHex({ r: r + (grain - r) * amount, g: g + (grain - g) * amount, b: b + (grain - b) * amount });
+      expect(bitten).not.toBe(ink);
+      for (const { color } of layers) expect(contrastRatio(bitten, color)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("foca a tipografia ao fim da virada e a deixa nítida para a leitura", () => {
+    const at = (seconds: number) => focusAt(seconds / CARD.seconds);
+    expect(at(4.3)).toBeLessThan(0.5);
+    expect(at(5.1)).toBe(1);
+    expect(at(8.4)).toBe(1);
+    expect(at(1)).toBe(1);
+    const values = Array.from({ length: 30 }, (_, i) => at(4.3 + i * 0.03));
+    values.slice(1).forEach((value, i) => expect(value).toBeGreaterThanOrEqual(values[i]));
+  });
+
+  it("respira a exposição entre 1% e 2%, sem piscar", () => {
+    const values = Array.from({ length: 283 }, (_, i) => exposureAt(i / 282));
+    const peak = Math.max(...values.map(Math.abs));
+    expect(peak).toBeGreaterThanOrEqual(0.01);
+    expect(peak).toBeLessThanOrEqual(0.02);
+    values.slice(1).forEach((value, i) => expect(Math.abs(value - values[i])).toBeLessThan(0.002));
+    expect(values[282]).toBeCloseTo(values[0], 10);
+  });
+
+  it("dá respiro ao número, ao título e à leitura", () => {
+    const ctx = fakeCanvas([]).getContext("2d")!;
+    for (const [, input] of CASES) {
+      const plan = layoutFront(ctx, input.aura, input.songs.length);
+      expect(plan.number.size).toBeLessThanOrEqual(728);
+      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(761);
+      expect(plan.title.size).toBeLessThanOrEqual(116);
+      expect(plan.reading.size).toBeLessThanOrEqual(48);
+      expect(plan.leading / plan.reading.size).toBeGreaterThanOrEqual(1.3);
+      expect(plan.rule - plan.end).toBeGreaterThanOrEqual(80);
+    }
   });
 
   it("fecha o ciclo do vídeo sem salto", () => {

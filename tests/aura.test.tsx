@@ -14,8 +14,6 @@ import { redirectOf } from "../src/services/routes";
 import { auraLink, auraPath, copyText } from "../src/services/share";
 import { Engraving } from "../src/ui/Engraving";
 import { TrackList } from "../src/ui/TrackList";
-import { weaveAt } from "../src/core/weave";
-import { weave } from "../src/ui/weave";
 
 const LABELS = /Aura · Leitura|Sinastria · Encontro|Ritual · Tríade|Campo (noturno|lunar|solar|em brasa)|Meia-luz|Lâmina|omen-(head|margin|rule)/i;
 const makeSong = (id: string, patch: Partial<Song> = {}): Song => ({
@@ -191,72 +189,38 @@ describe("interlúdio", () => {
   });
 });
 
-describe("trama de filme na tipografia", () => {
-  function run(still: boolean) {
-    const queue = new Map<number, (now: number) => void>();
-    let id = 0;
-    const nodes = ["gravura", "numero", "arquetipo", "leitura"].map((name) => ({ dataset: { weave: name }, style: { translate: "", rotate: "" } }));
-    const stop = weave({ querySelectorAll: () => nodes } as unknown as ParentNode, {
-      still,
-      request: (tick) => {
-        queue.set(++id, tick);
-        return id;
-      },
-      cancel: (frame) => queue.delete(frame),
-    });
-    const play = (seconds: number) => {
-      const seen: string[] = [];
-      for (let i = 0; i < seconds * 60; i++) {
-        const jobs = [...queue.values()];
-        queue.clear();
-        for (const job of jobs) job(1000 + (i * 1000) / 60);
-        seen.push(nodes.map(({ style }) => `${style.translate} ${style.rotate}`).join("|"));
-      }
-      return seen;
-    };
-    return { nodes, queue, stop, play };
-  }
+describe("película sobre a tipografia", () => {
+  const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
+  const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
 
-  it("marca número, arquétipo e leitura na tela, sem tocar nos avisos falados", async () => {
+  it("mantém número, arquétipo e leitura firmes, sem nenhum tremor próprio", async () => {
     open("/musica/11");
     await flush();
     const markup = render("/musica/11");
-    for (const name of ["gravura", "numero", "arquetipo", "leitura"]) expect(markup.split(`data-weave="${name}"`)).toHaveLength(2);
-    expect(markup).not.toMatch(/role="status"[^>]*data-weave/);
-  });
-
-  it("anda em degraus de 8 a 10 por segundo e só troca translate e rotate", () => {
-    const { nodes, play } = run(false);
-    const seen = play(4);
-    const steps = seen.filter((pose, i) => i && pose !== seen[i - 1]).length / 4;
-    expect(steps).toBeGreaterThanOrEqual(8);
-    expect(steps).toBeLessThanOrEqual(10);
-    for (const { style } of nodes) expect(Object.keys(style)).toEqual(["translate", "rotate"]);
-    expect(new Set(nodes.map(({ style }) => style.translate)).size).toBe(4);
-  });
-
-  it("fica entre 0,4 e 1,1 px e no máximo 0,15 grau, sem saltos bruscos", () => {
-    for (const name of ["numero", "arquetipo", "leitura"]) {
-      for (let i = 0; i < 300; i++) {
-        const { x, y, turn } = weaveAt(name, i);
-        const next = weaveAt(name, i + 1);
-        expect(Math.hypot(x, y)).toBeGreaterThanOrEqual(0.4 - 1e-9);
-        expect(Math.hypot(x, y)).toBeLessThanOrEqual(1.1 + 1e-9);
-        expect(Math.abs(turn)).toBeLessThanOrEqual(0.15);
-        expect(Math.hypot(next.x - x, next.y - y)).toBeLessThan(1.9);
-      }
+    expect(markup).not.toMatch(/data-weave|woven|style="/);
+    for (const name of ["omen-number", "omen-title", "omen-text"]) {
+      expect(markup).toContain(`class="${name}"`);
+      expect(rule(`.${name}`)).not.toMatch(/animation|transform|translate|rotate/);
     }
   });
 
-  it("não se move com movimento reduzido e devolve tudo ao parar", () => {
-    const still = run(true);
-    expect(still.stop).toBeUndefined();
-    expect(still.queue.size).toBe(0);
-    const { nodes, queue, stop, play } = run(false);
-    play(0.5);
-    stop!();
-    expect(queue.size).toBe(0);
-    for (const { style } of nodes) expect(style).toEqual({ translate: "", rotate: "" });
+  it("passa o grão por cima das letras, sem interferir no toque nem na leitura de tela", async () => {
+    open("/musica/11");
+    await flush();
+    const markup = render("/musica/11");
+    expect(markup).toMatch(/class="omen-text"[^]*<span class="omen-film" aria-hidden="true"><\/span><\/article>/);
+    for (const layer of [".sky-film", ".omen-film"]) expect(rule(layer)).toMatch(/position: absolute;[^}]*pointer-events: none/);
+    expect(Number(/z-index: (\d+)/.exec(rule(".sky-film"))![1])).toBeGreaterThan(5);
+    expect(rule(".omen-film")).toMatch(/z-index: 1;/);
+    expect(markup).toMatch(/data-tone="(deep|radiant)"/);
+    expect(css).toMatch(/\.omen\[data-tone="radiant"\] \.omen-film::before \{\s*filter: brightness\(0\) invert\(1\)/);
+    expect(css).toMatch(/\.sky-film::before,\s*\.omen-film::before \{[^}]*var\(--film\)[^}]*animation: film-run 0\.8s step-end infinite/);
+  });
+
+  it("troca a película dez vezes por segundo e a deixa parada com movimento reduzido", () => {
+    const frames = css.slice(css.indexOf("@keyframes film-run")).split("\n}\n")[0];
+    expect(frames.match(/%/g)!.length + 1).toBe(8);
+    expect(css).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.sky-film::before,\s*\.page \*,[^}]*animation: none !important/);
   });
 });
 
