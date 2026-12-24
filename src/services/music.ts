@@ -5,22 +5,56 @@ import { paletteFromPixels, type Palette } from "../core/palette";
 import { parseLrc, sectionsFromLyrics, fallbackSections } from "../core/lyrics";
 import { buildDna, type Dna } from "../core/dna";
 
+const REQUEST_TIMEOUT_MS = 10_000;
+const COVER_TIMEOUT_MS = 8_000;
+const PREVIEW_TIMEOUT_MS = 15_000;
+const ALBUM_TIMEOUT_MS = 60_000;
+
+async function request<T>(url: string, read: (response: Response) => Promise<T>, timeout: number, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
+  const controller = new AbortController();
+  let timedOut = false;
+  const cancel = () => controller.abort();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeout);
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    return await read(await fetch(url, { signal: controller.signal }));
+  } catch (error) {
+    if (timedOut && !signal?.aborted) throw new DOMException("Tempo de resposta esgotado", "TimeoutError");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+function requestJson<T>(url: string, failure: string, signal?: AbortSignal): Promise<T> {
+  return request(
+    url,
+    async (response) => {
+      if (!response.ok) throw new Error(failure);
+      return (await response.json()) as T;
+    },
+    REQUEST_TIMEOUT_MS,
+    signal,
+  );
+}
+
 export async function searchSongs(query: string, signal?: AbortSignal): Promise<Song[]> {
-  const response = await fetch(`/api/songs?q=${encodeURIComponent(query)}`, { signal });
-  if (!response.ok) throw new Error("Falha na busca");
-  return ((await response.json()) as { songs: Song[] }).songs;
+  const data = await requestJson<{ songs: Song[] }>(`/api/songs?q=${encodeURIComponent(query)}`, "Falha na busca", signal);
+  return data.songs;
 }
 
 export async function getSong(id: string): Promise<Song | null> {
-  const response = await fetch(`/api/songs?ids=${encodeURIComponent(id)}`);
-  if (!response.ok) throw new Error("Falha ao carregar a música");
-  return ((await response.json()) as { songs: Song[] }).songs[0] ?? null;
+  const data = await requestJson<{ songs: Song[] }>(`/api/songs?ids=${encodeURIComponent(id)}`, "Falha ao carregar a música");
+  return data.songs[0] ?? null;
 }
 
 export async function getAlbum(id: string): Promise<{ album: Album; songs: Song[] } | null> {
-  const response = await fetch(`/api/songs?album=${encodeURIComponent(id)}`);
-  if (!response.ok) throw new Error("Falha ao carregar o álbum");
-  const data = (await response.json()) as { album: Album | null; songs: Song[] };
+  const data = await requestJson<{ album: Album | null; songs: Song[] }>(`/api/songs?album=${encodeURIComponent(id)}`, "Falha ao carregar o álbum");
   return data.album && data.songs.length ? { album: data.album, songs: data.songs } : null;
 }
 
@@ -28,30 +62,62 @@ export function coverAt(cover: string, size: number): string {
   return cover.replace(/\/\d+x\d+bb\./, `/${size}x${size}bb.`);
 }
 
-const paletteCache = new Map<string, Promise<Palette>>();
+interface PaletteEntry {
+  job: Promise<Palette>;
+  failed: boolean;
+}
 
-/** Lê as cores da capa (pelo nosso domínio, para o canvas poder ler os pixels). */
-export function loadPalette(song: { id: string; cover: string }): Promise<Palette> {
-  const cached = paletteCache.get(song.id);
-  if (cached) return cached;
-  const job = new Promise<Palette>((resolve) => {
-    const fallback = paletteFromPixels([]);
-    if (!song.cover) return resolve(fallback);
+interface CoverSource {
+  id: string;
+  cover: string;
+}
+
+const paletteCache = new Map<string, PaletteEntry>();
+
+function readPalette(cover: string): Promise<Palette> {
+  return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 48;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return resolve(fallback);
-      ctx.drawImage(img, 0, 0, 48, 48);
-      resolve(paletteFromPixels(ctx.getImageData(0, 0, 48, 48).data));
+    const settle = (finish: () => void) => {
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      finish();
     };
-    img.onerror = () => resolve(fallback);
-    img.src = `/api/cover?url=${encodeURIComponent(coverAt(song.cover, 100))}`;
+    const timer = setTimeout(() => {
+      settle(() => reject(new DOMException("Tempo de resposta esgotado", "TimeoutError")));
+      img.src = "";
+    }, COVER_TIMEOUT_MS);
+    img.crossOrigin = "anonymous";
+    img.onload = () =>
+      settle(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 48;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return reject(new Error("Canvas indisponível"));
+        ctx.drawImage(img, 0, 0, 48, 48);
+        resolve(paletteFromPixels(ctx.getImageData(0, 0, 48, 48).data));
+      });
+    img.onerror = () => settle(() => reject(new Error("Capa indisponível")));
+    img.src = `/api/cover?url=${encodeURIComponent(coverAt(cover, 100))}`;
   });
-  paletteCache.set(song.id, job);
-  return job;
+}
+
+export function loadPalette(song: CoverSource): Promise<Palette> {
+  const cached = paletteCache.get(song.id);
+  if (cached && !cached.failed) return cached.job;
+  const entry: PaletteEntry = { job: Promise.resolve(paletteFromPixels([])), failed: false };
+  if (song.cover) {
+    entry.job = readPalette(song.cover).catch(() => {
+      entry.failed = true;
+      return paletteFromPixels([]);
+    });
+  }
+  paletteCache.set(song.id, entry);
+  return entry.job;
+}
+
+function currentPalette(song: CoverSource): Promise<Palette> {
+  return paletteCache.get(song.id)?.job ?? loadPalette(song);
 }
 
 interface LyricsPayload {
@@ -69,19 +135,23 @@ async function loadLyrics(song: Song): Promise<LyricsPayload | null> {
     duration: String(Math.round(song.durationMs / 1000)),
   });
   try {
-    const response = await fetch(`/api/lyrics?${params}`);
-    return response.ok ? ((await response.json()) as LyricsPayload) : null;
+    return await requestJson<LyricsPayload>(`/api/lyrics?${params}`, "Falha ao carregar a letra");
   } catch {
     return null;
   }
 }
 
-/** Baixa a prévia de 30 s e analisa no navegador. */
-async function analyzePreview(url: string, onProgress: (p: number) => void): Promise<SoundProfile | null> {
+async function analyzePreview(url: string, onProgress: (p: number) => void, signal?: AbortSignal): Promise<SoundProfile | null> {
   try {
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    const buffer = await response.arrayBuffer();
+    const buffer = await request(
+      url,
+      async (response) => {
+        if (!response.ok) throw new Error("Prévia indisponível");
+        return response.arrayBuffer();
+      },
+      PREVIEW_TIMEOUT_MS,
+      signal,
+    );
     const rate = 22050;
     const ctx = new OfflineAudioContext(1, rate, rate);
     const decoded = await ctx.decodeAudioData(buffer);
@@ -93,10 +163,9 @@ async function analyzePreview(url: string, onProgress: (p: number) => void): Pro
   }
 }
 
-/** Junta som, forma e cores no DNA. */
 export async function forgeDna(song: Song, onProgress: (p: number) => void = () => {}): Promise<Dna> {
   const [palette, lyrics, sound] = await Promise.all([
-    loadPalette(song),
+    currentPalette(song),
     loadLyrics(song),
     song.previewUrl ? analyzePreview(song.previewUrl, onProgress) : Promise.resolve(null),
   ]);
@@ -113,7 +182,6 @@ export async function forgeDna(song: Song, onProgress: (p: number) => void = () 
   });
 }
 
-/** Roda tarefas com no máximo `limit` ao mesmo tempo, mantendo a ordem. */
 async function pool<T, R>(items: T[], limit: number, run: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
   let next = 0;
@@ -127,18 +195,19 @@ async function pool<T, R>(items: T[], limit: number, run: (item: T, index: numbe
   return results;
 }
 
-/** DNA do álbum: analisa a prévia de cada faixa (três por vez). */
 export async function forgeAlbumDna(album: Album, songs: Song[], onTrack: (done: number, total: number) => void = () => {}): Promise<Dna> {
   const tracks = songs.slice(0, 40);
   let done = 0;
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), ALBUM_TIMEOUT_MS);
   const [palette, sounds] = await Promise.all([
-    loadPalette({ id: `album-${album.id}`, cover: album.cover }),
+    currentPalette({ id: `album-${album.id}`, cover: album.cover }),
     pool(tracks, 3, async (song) => {
-      const sound = song.previewUrl ? await analyzePreview(song.previewUrl, () => {}) : null;
+      const sound = song.previewUrl ? await analyzePreview(song.previewUrl, () => {}, deadline.signal) : null;
       onTrack(++done, tracks.length);
       return sound;
     }),
-  ]);
+  ]).finally(() => clearTimeout(timer));
   return buildAlbumDna({
     album: { id: album.id, title: album.title, artist: album.artist },
     tracks: tracks.map((song, i) => ({ title: song.title, duration: song.durationMs / 1000 || 200, sound: sounds[i] })),

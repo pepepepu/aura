@@ -1,7 +1,43 @@
-import { describe, expect, it } from "vitest";
-import { mapItunesAlbum, mapItunesTrack, parseIds } from "../api/songs";
-import { isAllowedCoverUrl } from "../api/cover";
-import { pickRecord, toPayload } from "../api/lyrics";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import songsHandler, { mapItunesAlbum, mapItunesTrack, parseIds } from "../api/songs";
+import coverHandler, { isAllowedCoverUrl } from "../api/cover";
+import lyricsHandler, { pickRecord, toPayload } from "../api/lyrics";
+
+type Handler = (req: VercelRequest, res: VercelResponse) => Promise<unknown>;
+
+async function call(handler: Handler, query: Record<string, string>) {
+  const result = { status: 200, body: undefined as unknown, headers: {} as Record<string, string> };
+  const res = {
+    setHeader(name: string, value: string) {
+      result.headers[name.toLowerCase()] = value;
+      return res;
+    },
+    status(code: number) {
+      result.status = code;
+      return res;
+    },
+    json(data: unknown) {
+      result.body = data;
+      return res;
+    },
+    send(data: unknown) {
+      result.body = data;
+      return res;
+    },
+  };
+  await handler({ method: "GET", query } as unknown as VercelRequest, res as unknown as VercelResponse);
+  return result;
+}
+
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+
+function hangUntilAborted(_url: unknown, init?: RequestInit): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    const signal = init!.signal!;
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+}
 
 describe("api/songs", () => {
   it("converte uma faixa do iTunes", () => {
@@ -83,5 +119,104 @@ describe("api/songs álbum", () => {
       mapItunesAlbum({ wrapperType: "collection", collectionId: 9, artistName: "A", collectionName: "B", artworkUrl100: "https://x/100x100bb.jpg" }),
     ).toEqual({ id: "9", title: "B", artist: "A", cover: "https://x/600x600bb.jpg" });
     expect(mapItunesAlbum({ wrapperType: "track", kind: "song", trackId: 1 })).toBeNull();
+  });
+});
+
+describe("falhas dos serviços externos", () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  const song = { track: "Velha Infância", artist: "Tribalistas", duration: "250" };
+  const cover = { url: "https://is1-ssl.mzstatic.com/a.jpg" };
+  const record = { duration: 250, syncedLyrics: "[00:10.00] a" };
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function expireImmediately() {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timeout", "TimeoutError")), 0);
+      return controller.signal;
+    });
+    fetchMock.mockImplementation(hangUntilAborted);
+  }
+
+  it("guarda em cache a letra encontrada", async () => {
+    fetchMock.mockResolvedValueOnce(json(record));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ found: true });
+    expect(result.headers["cache-control"]).toContain("s-maxage=604800");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("guarda em cache a ausência confirmada de letra", async () => {
+    fetchMock.mockResolvedValueOnce(json({}, 404)).mockResolvedValueOnce(json([]));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ found: false });
+    expect(result.headers["cache-control"]).toContain("s-maxage=604800");
+  });
+
+  it.each([429, 500, 503])("não guarda em cache quando as letras respondem %i", async (status) => {
+    fetchMock.mockImplementation(async () => json({}, status));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(502);
+    expect(result.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("não insiste na busca ampla quando há limite de requisições", async () => {
+    fetchMock.mockImplementation(async () => json({}, 429));
+    await call(lyricsHandler, song);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("não guarda em cache quando a rede falha", async () => {
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(502);
+    expect(result.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("não confirma ausência quando só a busca exata falhou", async () => {
+    fetchMock.mockResolvedValueOnce(json({}, 500)).mockResolvedValueOnce(json([]));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(502);
+    expect(result.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("aproveita a busca ampla quando a exata falha", async () => {
+    fetchMock.mockResolvedValueOnce(json({}, 500)).mockResolvedValueOnce(json([record]));
+    const result = await call(lyricsHandler, song);
+    expect(result.status).toBe(200);
+    expect(result.body).toMatchObject({ found: true });
+  });
+
+  it.each([
+    ["letras", lyricsHandler, song],
+    ["catálogo", songsHandler, { q: "tribalistas" }],
+    ["capa", coverHandler, cover],
+  ] as [string, Handler, Record<string, string>][])("responde 504 sem cache quando o tempo de %s se esgota", async (_name, handler, query) => {
+    expireImmediately();
+    const result = await call(handler, query);
+    expect(result.status).toBe(504);
+    expect(result.headers["cache-control"]).toBe("no-store");
+  });
+
+  it.each([
+    ["catálogo", songsHandler, { q: "tribalistas" }],
+    ["capa", coverHandler, cover],
+  ] as [string, Handler, Record<string, string>][])("responde 502 sem cache quando %s falha", async (_name, handler, query) => {
+    fetchMock.mockResolvedValue(json({}, 503));
+    const result = await call(handler, query);
+    expect(result.status).toBe(502);
+    expect(result.headers["cache-control"]).toBe("no-store");
   });
 });

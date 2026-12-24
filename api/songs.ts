@@ -1,15 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-/**
- * Busca de músicas usando a iTunes Search API (gratuita e sem chave).
- *
- * GET /api/songs?q=<texto>       → busca por nome de música ou artista
- * GET /api/songs?ids=<id>,<id>   → busca músicas específicas pelo id
- *
- * A chamada passa pelo servidor para centralizar o formato dos dados,
- * aplicar cache na borda da Vercel e poder trocar de provedor sem mexer no front-end.
- */
-
 export interface Song {
   id: string;
   title: string;
@@ -51,10 +41,10 @@ export interface ItunesTrack {
 const ITUNES_BASE = "https://itunes.apple.com";
 const COUNTRY = "BR";
 const MAX_IDS = 10;
+const TIMEOUT_MS = 6000;
 
 const bigCover = (url?: string) => (url ?? "").replace(/\/\d+x\d+bb\./, "/600x600bb.");
 
-/** Álbum a partir do registro "collection" que o lookup devolve primeiro. */
 export function mapItunesAlbum(record: ItunesTrack & { collectionName?: string }): Album | null {
   if (record.wrapperType !== "collection" || !record.collectionId) return null;
   return {
@@ -65,7 +55,6 @@ export function mapItunesAlbum(record: ItunesTrack & { collectionName?: string }
   };
 }
 
-/** Converte um resultado do iTunes para o formato interno do Aura. */
 export function mapItunesTrack(track: ItunesTrack): Song | null {
   if (track.kind !== "song" || !track.trackId || !track.trackName) return null;
 
@@ -74,7 +63,6 @@ export function mapItunesTrack(track: ItunesTrack): Song | null {
     title: track.trackName,
     artist: track.artistName ?? "",
     album: track.collectionName ?? "",
-    // O iTunes devolve 100x100, mas aceita outros tamanhos trocando o sufixo da URL.
     cover: (track.artworkUrl100 ?? "").replace(/\/\d+x\d+bb\./, "/600x600bb."),
     genre: track.primaryGenreName ?? "",
     previewUrl: track.previewUrl ?? null,
@@ -122,8 +110,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const response = await fetch(url, {
       headers: { "User-Agent": "Aura/1.0 (+https://musical-aura.vercel.app)" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
+      res.setHeader("Cache-Control", "no-store");
       return res.status(502).json({ error: "Falha ao consultar o catálogo" });
     }
 
@@ -141,7 +131,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .map(mapItunesTrack)
       .filter((song): song is Song => song !== null);
 
-    // Ao buscar por ids, devolve na mesma ordem pedida.
     const ordered = ids.length
       ? ids
           .map((id) => songs.find((song) => song.id === id))
@@ -152,6 +141,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ songs: ordered });
   } catch (error) {
     console.error("api/songs:", error);
-    return res.status(502).json({ error: "Falha ao consultar o catálogo" });
+    res.setHeader("Cache-Control", "no-store");
+    const timedOut = (error as Error).name === "TimeoutError";
+    return res.status(timedOut ? 504 : 502).json({ error: "Falha ao consultar o catálogo" });
   }
 }

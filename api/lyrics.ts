@@ -1,15 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-/**
- * GET /api/lyrics?track=&artist=&album=&duration=
- *
- * Busca a letra sincronizada no LRCLIB (base aberta e gratuita).
- * O Aura usa só os tempos das linhas para entender a forma da música:
- * onde há voz, onde há pausa e o que se repete.
- * Passa pelo servidor para guardar em cache e poupar o LRCLIB.
- */
-
 const LRCLIB = "https://lrclib.net/api";
+const TIMEOUT_MS = 4000;
 const HEADERS = {
   "User-Agent": "Aura/1.0 (+https://musical-aura.vercel.app)",
   "Lrclib-Client": "Aura (https://musical-aura.vercel.app)",
@@ -31,7 +23,6 @@ export interface LyricsPayload {
   synced: string | null;
 }
 
-/** Entre vários resultados, escolhe o que tem tempos e a duração mais próxima. */
 export function pickRecord(records: LrclibRecord[], duration: number): LrclibRecord | null {
   const scored = records
     .filter((r) => r.syncedLyrics || r.instrumental)
@@ -51,6 +42,26 @@ export function toPayload(record: LrclibRecord | null): LyricsPayload {
   };
 }
 
+class LrclibError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(`LRCLIB respondeu ${status}`);
+    this.name = "LrclibError";
+    this.status = status;
+  }
+}
+
+async function query<T>(path: string, params: URLSearchParams): Promise<T | null> {
+  const response = await fetch(`${LRCLIB}/${path}?${params}`, {
+    headers: HEADERS,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new LrclibError(response.status);
+  return (await response.json()) as T;
+}
+
 const text = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -62,24 +73,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     let record: LrclibRecord | null = null;
+    let failure: unknown = null;
 
     if (duration) {
       const params = new URLSearchParams({ track_name: track, artist_name: artist, duration: String(Math.round(duration)) });
       if (album) params.set("album_name", album);
-      const exact = await fetch(`${LRCLIB}/get?${params}`, { headers: HEADERS });
-      if (exact.ok) record = pickRecord([(await exact.json()) as LrclibRecord], duration);
+      try {
+        const exact = await query<LrclibRecord>("get", params);
+        if (exact) record = pickRecord([exact], duration);
+      } catch (error) {
+        if (error instanceof LrclibError && error.status === 429) throw error;
+        failure = error;
+      }
     }
 
     if (!record) {
       const params = new URLSearchParams({ track_name: track, artist_name: artist });
-      const search = await fetch(`${LRCLIB}/search?${params}`, { headers: HEADERS });
-      if (search.ok) record = pickRecord((await search.json()) as LrclibRecord[], duration);
+      record = pickRecord((await query<LrclibRecord[]>("search", params)) ?? [], duration);
     }
+
+    if (!record && failure) throw failure;
 
     res.setHeader("Cache-Control", "s-maxage=604800, stale-while-revalidate=2592000");
     return res.status(200).json(toPayload(record));
   } catch (error) {
     console.error("api/lyrics:", error);
-    return res.status(502).json({ error: "Falha ao consultar as letras" });
+    res.setHeader("Cache-Control", "no-store");
+    const timedOut = (error as Error).name === "TimeoutError";
+    return res.status(timedOut ? 504 : 502).json({ error: "Falha ao consultar as letras" });
   }
 }

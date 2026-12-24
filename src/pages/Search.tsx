@@ -26,7 +26,6 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
   const [status, setStatus] = useState<Status>("idle");
   const busy = useRef(false);
 
-  // Volta ao clima da busca e faz a abertura.
   useLayoutEffect(() => {
     const ctx = gsap.context(() => {
       gsap.set(".search-head, .search-form, .search-results, .search-foot", { autoAlpha: 0 });
@@ -65,7 +64,6 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
     };
   }, []);
 
-  // Busca enquanto a pessoa digita.
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) {
@@ -81,7 +79,9 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
         setResults(songs);
         setStatus(songs.length ? "ready" : "empty");
       } catch (error) {
-        if ((error as Error).name !== "AbortError") setStatus("error");
+        if (controller.signal.aborted || (error as Error).name === "AbortError") return;
+        setResults([]);
+        setStatus("error");
       }
     }, 320);
     return () => {
@@ -93,10 +93,8 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
   const pick = (song: Song, button: HTMLButtonElement) => {
     if (busy.current) return;
     busy.current = true;
-    loadPalette(song); // começa a ler as cores durante a saída
+    loadPalette(song);
 
-    // A capa sai da lista numa cópia solta na tela e já começa a viagem até o centro;
-    // a tela do DNA pega essa mesma cópia e termina o caminho, sem corte.
     const img = button.querySelector<HTMLImageElement>(".thumb")!;
     const rect = img.getBoundingClientRect();
     const flying = img.cloneNode() as HTMLImageElement;
@@ -104,7 +102,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
     Object.assign(flying.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     document.body.appendChild(flying);
     img.style.visibility = "hidden";
-    setTimeout(() => flying.remove(), 8000); // garantia, caso a próxima tela não a recolha
+    setTimeout(() => flying.remove(), 8000);
 
     const dx = window.innerWidth / 2 - (rect.left + rect.width / 2);
     const dy = window.innerHeight / 2 - (rect.top + rect.height / 2);
