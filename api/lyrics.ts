@@ -4,8 +4,8 @@ import type { LyricsPayload } from "../src/core/song.js";
 const LRCLIB = "https://lrclib.net/api";
 const TIMEOUT_MS = 4000;
 const HEADERS = {
-  "User-Agent": "Aura/1.0 (+https://aurauraa.vercel.app)",
-  "Lrclib-Client": "Aura (https://aurauraa.vercel.app)",
+  "User-Agent": "Aura/1.0 (+https://aaauraaa.vercel.app)",
+  "Lrclib-Client": "Aura (https://aaauraaa.vercel.app)",
 };
 
 export interface LrclibRecord {

@@ -91,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const response = await fetch(url, {
-      headers: { "User-Agent": "Aura/1.0 (+https://aurauraa.vercel.app)" },
+      headers: { "User-Agent": "Aura/1.0 (+https://aaauraaa.vercel.app)" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
