@@ -1,7 +1,7 @@
 import type { Dna } from "../core/dna";
 import { drawCode, drawCore, drawDna } from "../core/render";
 
-const FONT = '"Instrument Serif", Georgia, serif';
+const FONT = '"Libre Caslon Condensed", Georgia, serif';
 
 export function dnaPath(dna: Pick<Dna, "kind" | "song">): string {
   return `/${dna.kind === "album" ? "album" : "dna"}/${dna.song.id}`;
@@ -25,15 +25,15 @@ export function fileBase(dna: Dna): string {
   return `aura-${slug(dna.song.title)}-${slug(dna.song.artist)}`;
 }
 
-async function ensureFont(): Promise<void> {
+async function ensureFont({ song, readings }: Dna): Promise<void> {
+  const text = [song.title, song.artist, ...readings.map((reading) => reading.value), "aura"].join(" ");
   try {
-    await Promise.all([document.fonts.load(`80px ${FONT}`), document.fonts.load(`italic 80px ${FONT}`)]);
+    await Promise.all([document.fonts.load(`80px ${FONT}`, text), document.fonts.load(`italic 80px ${FONT}`, text)]);
   } catch {
-    /* segue com a fonte de reserva */
+    return;
   }
 }
 
-/** Quebra o texto em até `maxLines` linhas que caibam na largura. */
 function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
   const words = text.split(/\s+/);
   const lines: string[] = [];
@@ -57,7 +57,6 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, maxLin
   return lines;
 }
 
-/** Ajusta o tamanho da fonte para o título caber em no máximo duas linhas. */
 function fitTitle(ctx: CanvasRenderingContext2D, text: string, width: number, start: number, min: number): { size: number; lines: string[] } {
   for (let size = start; size >= min; size -= 4) {
     ctx.font = `${size}px ${FONT}`;
@@ -78,7 +77,6 @@ interface Canvas {
 }
 
 function makeCanvas(layout: Layout, scale = 1): Canvas {
-  // Wallpaper no tamanho de um celular grande; nos menores, o sistema só recorta as bordas.
   const width = (layout === "story" ? 1080 : 1290) * scale;
   const height = (layout === "story" ? 1920 : 2796) * scale;
   const canvas = document.createElement("canvas");
@@ -90,11 +88,9 @@ function makeCanvas(layout: Layout, scale = 1): Canvas {
 
 function geometry(layout: Layout, width: number, height: number) {
   if (layout === "story") return { cx: width / 2, cy: height * 0.53, radius: width * 0.405 };
-  // Um pouco abaixo do meio, longe do relógio da tela de bloqueio.
   return { cx: width / 2, cy: height * 0.56, radius: width * 0.37 };
 }
 
-/** Textos ao redor do desenho. `alpha` permite a entrada suave no vídeo. */
 function drawText(c: Canvas, dna: Dna, alpha = 1): void {
   const { ctx, width, height } = c;
   ctx.save();
@@ -128,7 +124,7 @@ function drawText(c: Canvas, dna: Dna, alpha = 1): void {
 }
 
 async function renderStill(dna: Dna, layout: Layout): Promise<Blob> {
-  await ensureFont();
+  await ensureFont(dna);
   const c = makeCanvas(layout);
   c.ctx.fillStyle = dna.background;
   c.ctx.fillRect(0, 0, c.width, c.height);
@@ -141,7 +137,6 @@ async function renderStill(dna: Dna, layout: Layout): Promise<Blob> {
 }
 
 export const storyImage = (dna: Dna) => renderStill(dna, "story");
-/** Só o DNA, sem texto: para fundo de tela do celular. */
 export const wallpaperImage = (dna: Dna) => renderStill(dna, "wallpaper");
 
 function videoMime(): { mime: string; ext: string } | null {
@@ -159,14 +154,10 @@ export const canRecordVideo = () => Boolean(videoMime()) && typeof HTMLCanvasEle
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-/**
- * Vídeo vertical de ~9 s: o DNA nascendo do centro, sem o áudio da música
- * (direitos autorais). No Instagram, a pessoa adiciona a música pelo adesivo.
- */
 export async function storyVideo(dna: Dna, onProgress: (p: number) => void): Promise<{ blob: Blob; ext: string }> {
   const format = videoMime();
   if (!format) throw new Error("Gravação de vídeo indisponível neste navegador");
-  await ensureFont();
+  await ensureFont(dna);
 
   const c = makeCanvas("story");
   const cache = makeCanvas("story");
@@ -218,7 +209,6 @@ export async function storyVideo(dna: Dna, onProgress: (p: number) => void): Pro
   return { blob: await done, ext: format.ext };
 }
 
-/** No celular abre o menu de compartilhar com o arquivo; no computador, baixa. */
 export async function shareFile(blob: Blob, name: string, title: string): Promise<"shared" | "downloaded"> {
   const file = new File([blob], name, { type: blob.type });
   const coarse = window.matchMedia("(pointer: coarse)").matches;

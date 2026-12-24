@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { gsap } from "gsap";
 import type { Song } from "../core/song";
 import { loadPalette, searchSongs } from "../services/music";
+import { preview } from "../services/preview";
 import { HOME, fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
 import { AmbientField } from "../ui/AmbientField";
 import { SplitText } from "../ui/SplitText";
@@ -93,6 +94,7 @@ export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => voi
   const pick = (song: Song, button: HTMLButtonElement) => {
     if (busy.current) return;
     busy.current = true;
+    preview.unlock();
     loadPalette(song);
 
     const img = button.querySelector<HTMLImageElement>(".thumb")!;
