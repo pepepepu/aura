@@ -216,14 +216,34 @@ function tokensOf(layers: AuraLayer[], lightness: number): AuraTokens {
   const ink = pushToContrast(hslToHex(light ? { h, s: 0.4, l: 0.12 } : { h, s: 0.5, l: 0.94 }), surface, 12);
   const mutedInk = pushToContrast(mixHex(ink, surface, 0.18), surface, 7.5);
   const control = pushToContrast(lead.color, surface, CONTROL_CONTRAST);
-  const readable = (alpha: number) =>
-    layers.every(({ color }) => {
-      const backdrop = mixHex(color, surface, alpha);
-      return contrastRatio(ink, backdrop) >= TEXT_CONTRAST && contrastRatio(mutedInk, backdrop) >= TEXT_CONTRAST;
-    });
+  const readable = (scrim: number) => layers.every(({ color }) => isReadable(color, { surface, ink, mutedInk, control, scrim }));
   let scrim = 0;
   while (scrim < 1 && !readable(scrim)) scrim = round(scrim + 0.02, 2);
   return { surface, ink, mutedInk, control, scrim };
+}
+
+export interface CoverSource {
+  id: string;
+  palette: Palette;
+}
+
+function isReadable(color: string, { surface, ink, mutedInk, scrim }: AuraTokens): boolean {
+  const backdrop = mixHex(color, surface, scrim);
+  return contrastRatio(ink, backdrop) >= TEXT_CONTRAST && contrastRatio(mutedInk, backdrop) >= TEXT_CONTRAST;
+}
+
+export function settleLayers(layers: AuraLayer[], tokens: AuraTokens): AuraLayer[] {
+  return layers.map((layer) => {
+    let color = layer.color;
+    for (let step = 1; step <= 25 && !isReadable(color, tokens); step++) color = mixHex(layer.color, tokens.surface, step / 25);
+    return { ...layer, color };
+  });
+}
+
+export function buildCoverField(covers: CoverSource[], tokens: AuraTokens, motion: AuraMotion): AuraField {
+  const groups = covers.map(({ id, palette }, i) => tonesOf(palette, essenceOf(null, palette, 1, hashString(`aura:${id}`)), i));
+  const seed = hashString(`cover:${covers.map((cover) => cover.id).join(RITUAL_SEPARATOR)}`);
+  return { ...tokens, layers: settleLayers(placeLayers(fuseTones(groups), seed, motion), tokens), motion, frames: [], frameRate: DEFAULT_FRAME_RATE };
 }
 
 function motionOf({ heard, axes, pulse, pulseConfidence }: Essence): AuraMotion {

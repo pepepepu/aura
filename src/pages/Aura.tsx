@@ -1,18 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { parseRitualIds } from "../core/aura";
 import type { Album, Song } from "../core/song";
 import { getAlbum, getSong } from "../services/music";
+import { HOME, settleAtmosphere } from "../ui/atmosphere";
 import { DnaStage } from "./DnaStage";
 import { Search, type Origin } from "./Search";
 
 interface NavState {
   song?: Song;
   origin?: Origin;
-  /** Veio de um toque (pode tocar som e começar sozinho). */
   auto?: boolean;
 }
 
-/** O álbum aparece no palco como se fosse uma "música" com a capa do disco. */
 function albumAsSong(album: Album, tracks: Song[]): Song {
   return {
     id: `album-${album.id}`,
@@ -66,9 +66,22 @@ function NotFound() {
   );
 }
 
-/** Busca em "/" e DNA em "/dna/:id". O link do DNA abre direto e pede um toque para revelar. */
+function RitualRoute({ value }: { value: string }) {
+  const ids = parseRitualIds(value);
+  useLayoutEffect(() => settleAtmosphere(HOME), []);
+  return (
+    <main className="screen center-note">
+      <h1 className="ritual-title">{ids ? "Seu ritual está guardado" : "Esse ritual não existe"}</h1>
+      <p>{ids ? "As três músicas já estão reunidas. A leitura da sua aura chega em breve." : "O endereço precisa de três músicas diferentes."}</p>
+      <Link className="touch-link" to="/">
+        {ids ? "Voltar ao ritual" : "Voltar ao início"}
+      </Link>
+    </main>
+  );
+}
+
 export default function Aura() {
-  const { id, albumId } = useParams();
+  const { id, albumId, ritualIds } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const state = (location.state ?? {}) as NavState;
@@ -87,9 +100,10 @@ export default function Aura() {
   }, [id, fromState]);
 
   if (albumId) return <AlbumRoute id={albumId} />;
+  if (ritualIds) return <RitualRoute value={ritualIds} />;
 
   if (!id) {
-    return <Search onPick={(song, origin) => navigate(`/dna/${song.id}`, { state: { song, origin } satisfies NavState })} />;
+    return <Search onPick={(song, origin) => navigate(`/dna/${song.id}`, { state: { song, origin } satisfies NavState })} onReveal={navigate} />;
   }
 
   const song = fromState ?? (loaded?.id === id ? loaded.song : undefined);

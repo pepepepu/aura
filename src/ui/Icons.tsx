@@ -1,6 +1,5 @@
 import type { SVGProps } from "react";
 
-/** Ícones em SVG, com traço na cor do texto. */
 function Svg(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -89,5 +88,11 @@ export const IconCamera = () => (
   <Svg>
     <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
     <circle cx="12" cy="13" r="3.5" />
+  </Svg>
+);
+
+export const IconClose = () => (
+  <Svg>
+    <path d="m7 7 10 10M17 7 7 17" />
   </Svg>
 );

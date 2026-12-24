@@ -1,0 +1,313 @@
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseRitualIds, type AuraField } from "../src/core/aura";
+import { paintAura, prepareAura } from "../src/core/auraRender";
+import { contrastRatio, mixHex, rgbToHex } from "../src/core/color";
+import { HOME_FIELD, HOME_SCRIM, homeFieldFor } from "../src/core/home";
+import { HOME_COLORS } from "../src/core/homeColors";
+import { paletteFromPixels, type Palette } from "../src/core/palette";
+import type { Song } from "../src/core/song";
+import Aura from "../src/pages/Aura";
+import { Search } from "../src/pages/Search";
+import { createHomeStore, isSearching, ritualPath, type HomeStore } from "../src/services/home";
+import { HOME } from "../src/ui/atmosphere";
+
+const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
+
+const makeSong = (id: string, title = `Faixa ${id}`): Song => ({
+  id,
+  title,
+  artist: "Aura",
+  album: "Disco",
+  cover: `https://is1-ssl.mzstatic.com/${id}/600x600bb.jpg`,
+  genre: "",
+  previewUrl: null,
+  durationMs: 200_000,
+});
+
+const solid = (r: number, g: number, b: number): Palette => paletteFromPixels(Array.from({ length: 100 }, () => [r, g, b, 255]).flat());
+const RED = solid(220, 30, 40);
+const SONGS = [makeSong("11"), makeSong("12"), makeSong("13"), makeSong("14")];
+
+const search = vi.fn<(query: string, signal: AbortSignal) => Promise<Song[]>>();
+const readPalette = vi.fn<(song: Song) => Promise<Palette>>();
+let store: HomeStore;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  search.mockReset().mockResolvedValue(SONGS);
+  readPalette.mockReset().mockResolvedValue(RED);
+  store = createHomeStore({ search, readPalette });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const settle = () => vi.advanceTimersByTimeAsync(400);
+const render = () =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <Search store={store} onPick={() => undefined} onReveal={() => undefined} />
+    </MemoryRouter>,
+  );
+const renderRoute = (path: string) =>
+  renderToStaticMarkup(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/ritual/:ritualIds" element={<Aura />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+describe("busca", () => {
+  it("espera a digitação e guarda os resultados", async () => {
+    store.setQuery("tri");
+    store.setQuery("tribalistas");
+    expect(store.getState().status).toBe("loading");
+    await settle();
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search.mock.calls[0][0]).toBe("tribalistas");
+    expect(store.getState()).toMatchObject({ status: "ready", results: SONGS });
+  });
+
+  it("preserva modo, termo, resultados e ritual quando a tela é desmontada", async () => {
+    store.setMode("ritual");
+    store.setQuery("tribalistas");
+    await settle();
+    store.add(SONGS[0]);
+    store.add(SONGS[1]);
+    const leave = store.subscribe(() => undefined);
+    leave();
+    const markup = render();
+    expect(markup).toContain('value="tribalistas"');
+    expect(markup).toContain("Faixa 14");
+    expect(markup).toContain("2 de 3 músicas escolhidas");
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Ritual de 3/);
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("conclui a busca mesmo sem a tela montada", async () => {
+    store.setQuery("radiohead");
+    await settle();
+    expect(store.getState().status).toBe("ready");
+  });
+
+  it("não repete a busca quando só mudam espaços", async () => {
+    store.setQuery("aura");
+    await settle();
+    store.setQuery("aura ");
+    await settle();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignora a resposta de uma busca cancelada", async () => {
+    let finish: (songs: Song[]) => void = () => undefined;
+    search.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    store.setQuery("primeira");
+    await settle();
+    store.setQuery("segunda");
+    await settle();
+    finish([makeSong("99", "Antiga")]);
+    await settle();
+    expect(store.getState().results).toEqual(SONGS);
+    expect(search.mock.calls[0][1].aborted).toBe(true);
+  });
+
+  it("limpa os resultados no erro e permite tentar de novo", async () => {
+    store.setQuery("aura");
+    await settle();
+    search.mockRejectedValueOnce(new Error("rede"));
+    store.setQuery("aura viva");
+    await settle();
+    expect(store.getState()).toMatchObject({ status: "error", results: [] });
+    expect(render()).toContain("Tentar de novo");
+    store.retry();
+    await settle();
+    expect(store.getState().status).toBe("ready");
+  });
+
+  it("volta às sugestões quando o termo é apagado", async () => {
+    store.setQuery("aura");
+    await settle();
+    store.visit.scroll = 300;
+    store.setQuery("");
+    expect(store.getState()).toMatchObject({ status: "idle", results: [] });
+    expect(store.visit.scroll).toBe(0);
+    expect(isSearching(store.getState())).toBe(false);
+    expect(render()).toContain("Milton Nascimento");
+  });
+
+  it("explica quando nada é encontrado", async () => {
+    search.mockResolvedValueOnce([]);
+    store.setQuery("zzzz");
+    await settle();
+    expect(render()).toContain("Nada encontrado para “zzzz”");
+  });
+});
+
+describe("ritual", () => {
+  it("preenche as posições em ordem e reaproveita a que foi liberada", () => {
+    for (const song of SONGS.slice(0, 3)) expect(store.add(song)).toBe("added");
+    store.remove(1);
+    expect(store.getState().slots.map((song) => song?.id ?? null)).toEqual(["11", null, "13"]);
+    store.add(SONGS[3]);
+    expect(store.getState().slots.map((song) => song?.id)).toEqual(["11", "14", "13"]);
+  });
+
+  it("recusa a mesma música com um aviso gentil", () => {
+    store.add(SONGS[0]);
+    expect(store.add({ ...SONGS[0] })).toBe("duplicate");
+    expect(store.getState().slots.filter(Boolean)).toHaveLength(1);
+    expect(store.getState().notice).toContain("já faz parte do seu ritual");
+    store.dismissNotice();
+    expect(store.getState().notice).toBeNull();
+    store.add(SONGS[0]);
+    store.add(SONGS[1]);
+    expect(store.getState().notice).toBeNull();
+  });
+
+  it("avisa quando já está completo", () => {
+    SONGS.slice(0, 3).forEach(store.add);
+    expect(store.add(SONGS[3])).toBe("full");
+    expect(store.getState().slots.map((song) => song?.id)).toEqual(["11", "12", "13"]);
+    expect(store.getState().notice).toContain("já tem três músicas");
+  });
+
+  it("gera o endereço só com três músicas, na ordem escolhida", () => {
+    expect(ritualPath([null, null, null])).toBeNull();
+    expect(ritualPath([SONGS[0], null, SONGS[1]])).toBeNull();
+    const path = ritualPath([SONGS[2], SONGS[0], SONGS[1]]);
+    expect(path).toBe("/ritual/13-11-12");
+    expect(parseRitualIds(path!.replace("/ritual/", ""))).toEqual(["13", "11", "12"]);
+  });
+
+  it("dá vida ao fundo conforme as capas chegam", async () => {
+    store.setMode("ritual");
+    expect(store.getState().field).toBe(HOME_FIELD);
+    store.add(SONGS[0]);
+    expect(store.getState().field).toBe(HOME_FIELD);
+    await settle();
+    const first = store.getState().field;
+    expect(first).not.toBe(HOME_FIELD);
+    store.add(SONGS[1]);
+    await settle();
+    expect(store.getState().field.motion.driftSpeed).toBeGreaterThan(first.motion.driftSpeed);
+    store.setMode("track");
+    expect(store.getState().field).toBe(HOME_FIELD);
+    store.setMode("ritual");
+    store.remove(0);
+    store.remove(1);
+    expect(store.getState().field).toBe(HOME_FIELD);
+  });
+
+  it("ignora a paleta de uma música já retirada", async () => {
+    store.setMode("ritual");
+    store.add(SONGS[0]);
+    store.remove(0);
+    await settle();
+    expect(store.getState().field).toBe(HOME_FIELD);
+  });
+
+  it("abre o destino do ritual e trata endereços inválidos", () => {
+    expect(renderRoute("/ritual/11-12-13")).toContain("Seu ritual está guardado");
+    for (const path of ["/ritual/11-12", "/ritual/11-11-12", "/ritual/abc"]) {
+      const markup = renderRoute(path);
+      expect(markup).toContain("Esse ritual não existe");
+      expect(markup).toContain('href="/"');
+    }
+  });
+});
+
+describe("cores e contraste", () => {
+  it("têm uma única fonte", () => {
+    expect(HOME).toEqual({ background: HOME_COLORS.surface, ink: HOME_COLORS.ink });
+    expect(css).not.toMatch(/--(bg|ink):/);
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html).toContain("__HOME_SURFACE__");
+    expect(html).not.toMatch(/#[0-9a-f]{6}/i);
+    const manifest = JSON.parse(readFileSync(new URL("../public/site.webmanifest", import.meta.url), "utf8")) as { theme_color: string };
+    expect(manifest.theme_color).toBe(HOME_COLORS.surface);
+  });
+
+  it("mantêm o texto legível sobre o fundo em qualquer combinação de capas", () => {
+    const covers = [RED, solid(255, 230, 0), solid(255, 255, 255), solid(0, 0, 0), solid(0, 229, 255)].map((palette, i) => ({ id: String(i + 1), palette }));
+    const fields: AuraField[] = [HOME_FIELD, homeFieldFor(covers.slice(0, 1)), homeFieldFor(covers.slice(1, 3)), homeFieldFor(covers.slice(1, 4)), homeFieldFor(covers.slice(2, 5))];
+    const pixels = new Uint8ClampedArray(20 * 40 * 4);
+    for (const field of fields) {
+      expect(field.scrim).toBe(HOME_SCRIM);
+      for (const time of [0, 9, 77]) {
+        paintAura(prepareAura(field), { width: 20, height: 40, time }, pixels);
+        for (let i = 0; i < pixels.length; i += 4) {
+          const backdrop = mixHex(rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }), HOME_COLORS.surface, HOME_SCRIM);
+          expect(contrastRatio(HOME_COLORS.ink, backdrop)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(HOME_COLORS.mutedInk, backdrop)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+});
+
+describe("acessibilidade", () => {
+  it("nomeia os controles e não oferece mais o leitor", async () => {
+    store.setMode("ritual");
+    store.setQuery("aura");
+    await settle();
+    store.add(makeSong("21", "Passarim"));
+    const markup = render();
+    expect(markup).toContain('role="group" aria-label="Modo de leitura"');
+    expect(markup).toContain('aria-label="Tirar Passarim do ritual"');
+    expect(markup).toContain('aria-label="Limpar busca"');
+    expect(markup).toContain('role="search"');
+    expect(markup).toContain('aria-label="Busque a música do centro"');
+    expect(markup).toContain('href="/privacidade"');
+    expect(markup).not.toContain("/ler");
+  });
+
+  it("libera o botão principal só com o ritual completo", () => {
+    store.setMode("ritual");
+    store.add(SONGS[0]);
+    expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>Revelar aura/);
+    store.add(SONGS[1]);
+    store.add(SONGS[2]);
+    expect(render()).not.toContain("disabled");
+    expect(render()).toContain("Seu ritual está completo.");
+  });
+
+  it("anuncia só o que muda de verdade", async () => {
+    store.setMode("ritual");
+    store.setQuery("aura");
+    await settle();
+    const markup = render();
+    expect(markup.match(/role="status"/g)).toHaveLength(2);
+    expect(markup).not.toContain('role="alert"');
+    expect(markup).toContain("4 músicas encontradas");
+  });
+
+  it("garante foco visível, áreas de toque e texto sem zoom", () => {
+    expect(css).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--ink\)/);
+    expect(css).toMatch(/\.home-form:focus-within \{\s*outline: 2px solid var\(--ink\)/);
+    expect(css).toMatch(/\.home-form input \{[^}]*font-size: max\(16px, 1em\)/);
+    for (const name of ["mode-option", "suggestion", "reveal-button", "song"]) {
+      const height = Number(new RegExp(`\\n\\.${name} \\{[^}]*min-height: (\\d+)px`).exec(css)?.[1]);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+    expect(css).toMatch(/\.home-clear,\s*\.slot-remove \{[^}]*width: 44px;\s*height: 44px/);
+    expect(css).toMatch(/\.home-bottom \{[^}]*safe-area-inset-bottom/);
+  });
+
+  it("respeita movimento reduzido", () => {
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduced).toMatch(/\.home,\s*\.home \* \{\s*animation: none !important;\s*transition: none !important;/);
+  });
+
+  it("faz a entrada curta só na primeira visita", () => {
+    expect(render()).toContain('data-arrival="enter"');
+    store.visit.entered = true;
+    expect(render()).toContain('data-arrival="return"');
+    const duration = Number(/home-rise ([\d.]+)s/.exec(css)?.[1]);
+    expect(duration).toBeLessThanOrEqual(0.6);
+  });
+});

@@ -1,15 +1,11 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
+import { HOME_COLORS } from "./src/core/homeColors";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 type Handler = (req: unknown, res: unknown) => Promise<unknown> | unknown;
 
-/**
- * Em desenvolvimento, serve as funções de `api/` direto pelo Vite,
- * imitando o formato da Vercel. Assim `npm run dev` já funciona completo,
- * sem precisar do `vercel dev`.
- */
 function apiDevServer(): Plugin {
   return {
     name: "aura-api-dev",
@@ -50,9 +46,16 @@ function apiDevServer(): Plugin {
   };
 }
 
-// https://vite.dev/config/
-// `npm run dev:https` serve com um certificado local: o celular na mesma rede
-// precisa de HTTPS para liberar a câmera do leitor.
+function homeColors(): Plugin {
+  return {
+    name: "aura-home-colors",
+    transformIndexHtml: {
+      order: "pre",
+      handler: (html) => html.replaceAll("__HOME_SURFACE__", HOME_COLORS.surface),
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), apiDevServer(), ...(mode === "https" ? [basicSsl()] : [])],
+  plugins: [react(), homeColors(), apiDevServer(), ...(mode === "https" ? [basicSsl()] : [])],
 }));

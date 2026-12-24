@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { gsap } from "gsap";
+import { HOME_COLORS } from "../core/homeColors";
+import { HOME_SCRIM } from "../core/home";
 import type { Song } from "../core/song";
-import { loadPalette, searchSongs } from "../services/music";
+import { homeStore, isSearching, ritualPath, SLOT_NAMES, useHome, type HomeStore } from "../services/home";
+import { loadPalette } from "../services/music";
 import { preview } from "../services/preview";
-import { HOME, fontsReady, irisTo, reducedMotion } from "../ui/atmosphere";
-import { AmbientField } from "../ui/AmbientField";
-import { SplitText } from "../ui/SplitText";
-import { IconSearch } from "../ui/Icons";
-import { Discos } from "../ui/Results";
+import { HOME, reducedMotion, settleAtmosphere } from "../ui/atmosphere";
+import { AuraField } from "../ui/AuraField";
+import { IconClose, IconSearch } from "../ui/Icons";
+import { ModeSwitch } from "../ui/ModeSwitch";
+import { RitualTray } from "../ui/RitualTray";
+import { SongList } from "../ui/SongList";
 
 export interface Origin {
   x: number;
@@ -16,163 +19,166 @@ export interface Origin {
   size: number;
 }
 
+interface SearchProps {
+  onPick: (song: Song, origin: Origin) => void;
+  onReveal: (path: string) => void;
+  store?: HomeStore;
+}
+
 const SUGGESTIONS = ["Tribalistas", "Milton Nascimento", "Radiohead", "Daft Punk", "Rosalía"];
+const FLIGHT_LIMIT_MS = 8000;
+const STYLE = { "--muted": HOME_COLORS.mutedInk, "--veil": HOME_SCRIM } as CSSProperties;
 
-type Status = "idle" | "loading" | "ready" | "empty" | "error";
+function launchCover(button: HTMLButtonElement): Origin {
+  const cover = button.querySelector<HTMLElement>(".song-cover") ?? button;
+  const { left, top, width, height } = cover.getBoundingClientRect();
+  if (cover instanceof HTMLImageElement && !reducedMotion()) {
+    const flying = cover.cloneNode() as HTMLImageElement;
+    flying.className = "flying-cover";
+    Object.assign(flying.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    document.body.appendChild(flying);
+    setTimeout(() => flying.remove(), FLIGHT_LIMIT_MS);
+  }
+  return { x: left + width / 2, y: top + height / 2, size: width };
+}
 
-export function Search({ onPick }: { onPick: (song: Song, origin: Origin) => void }) {
-  const root = useRef<HTMLElement>(null);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Song[]>([]);
-  const [status, setStatus] = useState<Status>("idle");
-  const busy = useRef(false);
+export function Search({ onPick, onReveal, store = homeStore }: SearchProps) {
+  const { mode, query, status, results, slots, notice, field } = useHome(store);
+  const [arrival] = useState(() => (store.visit.entered ? "return" : "enter"));
+  const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  const searching = isSearching({ query });
+  const ritual = mode === "ritual";
+  const nextSlot = slots.indexOf(null);
 
   useLayoutEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.set(".search-head, .search-form, .search-results, .search-foot", { autoAlpha: 0 });
-    }, root);
-    let alive = true;
-    Promise.all([irisTo(HOME), fontsReady()]).then(() => {
-      if (!alive) return;
-      ctx.add(() => {
-        const fast = reducedMotion();
-        const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-        tl.set(".search-head, .search-form, .search-results, .search-foot", { autoAlpha: 1 })
-          .from(
-            ".wordmark .ch",
-            {
-              opacity: 0,
-              scale: 0.86,
-              yPercent: 10,
-              filter: "blur(18px)",
-              duration: fast ? 0.01 : 2.2,
-              ease: "power3.out",
-              stagger: { each: 0.14, from: "start" },
-              clearProps: "filter,transform",
-            },
-            0,
-          )
-          .from(".tagline .ch", { opacity: 0, y: 8, filter: "blur(6px)", duration: 1, stagger: 0.018 }, "-=1.1")
-          .from(".search-form", { clipPath: "inset(0 100% 0 0)", duration: 1.2, ease: "expo.inOut" }, "-=1.0")
-          .from(".search-form svg", { rotate: -120, scale: 0, duration: 1 }, "-=0.6")
-          .from(".chip", { y: 16, opacity: 0, filter: "blur(6px)", duration: 0.9, stagger: 0.07 }, "-=0.7")
-          .fromTo(".search-foot", { opacity: 0 }, { opacity: 1, duration: 1 }, "-=0.6");
-      });
-    });
-    return () => {
-      alive = false;
-      ctx.revert();
-    };
-  }, []);
+    settleAtmosphere(HOME);
+    if (store.visit.opened) resultsRef.current?.querySelector<HTMLElement>(`[data-song="${store.visit.opened}"]`)?.focus({ preventScroll: true });
+    store.visit.opened = null;
+  }, [store]);
+
+  useLayoutEffect(() => {
+    if (resultsRef.current) resultsRef.current.scrollTop = store.visit.scroll;
+  }, [store, searching, results]);
 
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) {
-      setResults([]);
-      setStatus("idle");
-      return;
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setStatus("loading");
-      try {
-        const songs = await searchSongs(q, controller.signal);
-        setResults(songs);
-        setStatus(songs.length ? "ready" : "empty");
-      } catch (error) {
-        if (controller.signal.aborted || (error as Error).name === "AbortError") return;
-        setResults([]);
-        setStatus("error");
-      }
-    }, 320);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
+    store.visit.entered = true;
+    return store.dismissNotice;
+  }, [store]);
 
   const pick = (song: Song, button: HTMLButtonElement) => {
-    if (busy.current) return;
-    busy.current = true;
+    if (ritual) {
+      store.add(song);
+      return;
+    }
     preview.unlock();
-    loadPalette(song);
+    void loadPalette(song);
+    store.visit.opened = song.id;
+    onPick(song, launchCover(button));
+  };
 
-    const img = button.querySelector<HTMLImageElement>(".thumb")!;
-    const rect = img.getBoundingClientRect();
-    const flying = img.cloneNode() as HTMLImageElement;
-    flying.className = "flying-cover";
-    Object.assign(flying.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-    document.body.appendChild(flying);
-    img.style.visibility = "hidden";
-    setTimeout(() => flying.remove(), 8000);
-
-    const dx = window.innerWidth / 2 - (rect.left + rect.width / 2);
-    const dy = window.innerHeight / 2 - (rect.top + rect.height / 2);
-    const others = gsap.utils.toArray<HTMLElement>(".result", root.current).filter((el) => el !== button);
-    gsap
-      .timeline({
-        onComplete: () => {
-          const now = flying.getBoundingClientRect();
-          onPick(song, { x: now.left + now.width / 2, y: now.top + now.height / 2, size: now.width });
-        },
-      })
-      .to(flying, { x: dx * 0.4, y: dy * 0.4, duration: 0.75, ease: "power2.in" }, 0)
-      .to(button.querySelectorAll(".disc, .disc-label"), { opacity: 0, filter: "blur(8px)", duration: 0.5, ease: "power2.in" }, 0)
-      .to(others, { opacity: 0, scale: 0.96, filter: "blur(12px)", duration: 0.6, ease: "power2.in", stagger: 0.04 }, 0)
-      .to(".wordmark .ch", { opacity: 0, filter: "blur(14px)", duration: 0.7, ease: "power2.in", stagger: { each: 0.05, from: "end" } }, 0.05)
-      .to(".tagline, .search-form, .search-foot, .pager", { opacity: 0, filter: "blur(8px)", duration: 0.6, ease: "power2.in" }, 0.1);
+  const reveal = () => {
+    const path = ritualPath(slots);
+    if (!path) return;
+    preview.unlock();
+    onReveal(path);
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    (document.activeElement as HTMLElement | null)?.blur();
+    inputRef.current?.blur();
   };
 
+  const clear = () => {
+    store.setQuery("");
+    inputRef.current?.focus();
+  };
+
+  const announcement = status === "ready" ? `${results.length} ${results.length === 1 ? "música encontrada" : "músicas encontradas"}` : "";
+  const label = ritual && nextSlot >= 0 ? `Busque a música do ${SLOT_NAMES[nextSlot].toLowerCase()}` : "Busque uma música";
+
   return (
-    <main ref={root} className="screen search">
-      <AmbientField />
-      <header className="search-head">
-        <SplitText as="h1" className="wordmark" text="aura" />
-        <SplitText as="p" className="tagline" text="a música, por dentro" />
-      </header>
+    <main className="home" data-view={searching ? "results" : "welcome"} data-mode={mode} data-arrival={arrival} style={STYLE}>
+      <div className="home-field">
+        <AuraField field={field} />
+      </div>
+      <div className="home-veil" aria-hidden="true" />
 
-      <form className="search-form field" role="search" onSubmit={submit}>
-        <IconSearch />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Busque uma música"
-          aria-label="Busque uma música"
-          autoComplete="off"
-          enterKeyHint="search"
-        />
-      </form>
-
-      <div className="search-results">
-        {status === "idle" && (
-          <div className="chips">
-            {SUGGESTIONS.map((s) => (
-              <button key={s} type="button" className="pill chip" onClick={() => setQuery(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
-        )}
-        {status === "loading" && !results.length && <p className="note">procurando…</p>}
-        {status === "empty" && <p className="note">nada encontrado</p>}
-        {status === "error" && <p className="note">a busca falhou, tente de novo</p>}
-        {results.length > 0 && <Discos songs={results} onPick={pick} />}
+      <div className="home-top">
+        <header className="home-head">
+          <h1 className="home-mark">aura</h1>
+          <p className="home-line">{ritual ? "três músicas, uma só aura" : "a música, por dentro"}</p>
+        </header>
+        <ModeSwitch mode={mode} onChange={store.setMode} />
+        <form className="home-form" role="search" onSubmit={submit}>
+          <IconSearch />
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(event) => store.setQuery(event.target.value)}
+            placeholder={label}
+            aria-label={label}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+          />
+          {status === "loading" && <span className="home-loading" aria-hidden="true" />}
+          {query && (
+            <button type="button" className="home-clear" aria-label="Limpar busca" onClick={clear}>
+              <IconClose />
+            </button>
+          )}
+        </form>
       </div>
 
-      <footer className="search-foot">
-        <Link className="link" to="/ler">
-          ler um DNA
-        </Link>
-        <Link className="link" to="/privacidade">
-          privacidade
-        </Link>
-      </footer>
+      <section
+        ref={resultsRef}
+        className="home-results"
+        aria-label={searching ? "Resultados" : "Sugestões"}
+        aria-busy={status === "loading"}
+        onScroll={(event) => {
+          store.visit.scroll = event.currentTarget.scrollTop;
+        }}
+      >
+        <p className="sr-only" role="status">
+          {announcement}
+        </p>
+        {!searching && (
+          <ul className="suggestions">
+            {SUGGESTIONS.map((name) => (
+              <li key={name}>
+                <button type="button" className="suggestion" onClick={() => store.setQuery(name)}>
+                  {name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {searching && results.length > 0 && <SongList songs={results} slots={ritual ? slots : undefined} onPick={pick} />}
+        {searching && status === "loading" && !results.length && <p className="home-note">Procurando…</p>}
+        {searching && status === "empty" && (
+          <p className="home-note" role="status">
+            Nada encontrado para “{query.trim()}”. Tente o nome do artista ou outra grafia.
+          </p>
+        )}
+        {searching && status === "error" && (
+          <div className="home-note" role="alert">
+            <p>A busca não respondeu. Confira sua conexão.</p>
+            <button type="button" className="suggestion" onClick={store.retry}>
+              Tentar de novo
+            </button>
+          </div>
+        )}
+      </section>
+
+      <div className="home-bottom">
+        {ritual && <RitualTray slots={slots} notice={notice} onRemove={store.remove} onReveal={reveal} />}
+        <footer className="home-foot">
+          <Link to="/privacidade">Privacidade</Link>
+        </footer>
+      </div>
     </main>
   );
 }

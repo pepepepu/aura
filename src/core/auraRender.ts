@@ -13,6 +13,7 @@ export interface AuraPaintOptions {
 
 export interface AuraDrawOptions extends AuraPaintOptions {
   detail?: number;
+  opacity?: number;
   grainSize?: number;
 }
 
@@ -299,7 +300,7 @@ export function createAuraRenderer(field: AuraField, createCanvas: () => HTMLCan
   };
 
   return {
-    draw(ctx, { width, height, time, signal, detail, grainSize = 1 }) {
+    draw(ctx, { width, height, time, signal, detail, grainSize = 1, opacity = 1 }) {
       if (!(width >= 1) || !(height >= 1)) return;
       const size = detailSize(width, height, detail);
       const target = colorBuffer(size.width, size.height);
@@ -308,7 +309,7 @@ export function createAuraRenderer(field: AuraField, createCanvas: () => HTMLCan
 
       ctx.save();
       ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = clamp(opacity);
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "medium";
       ctx.drawImage(target.canvas, 0, 0, width, height);
@@ -321,7 +322,7 @@ export function createAuraRenderer(field: AuraField, createCanvas: () => HTMLCan
         const dx = Math.floor(random() * GRAIN_TILE);
         const dy = Math.floor(random() * GRAIN_TILE);
         const scale = Math.max(1, grainSize);
-        ctx.globalAlpha = strength;
+        ctx.globalAlpha = strength * clamp(opacity);
         ctx.imageSmoothingEnabled = false;
         ctx.fillStyle = pattern;
         ctx.scale(scale, scale);

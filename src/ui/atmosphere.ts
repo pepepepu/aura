@@ -1,16 +1,14 @@
 import { gsap } from "gsap";
-import { inkFor } from "../core/color";
+import { HOME_COLORS } from "../core/homeColors";
 
 export interface Atmosphere {
   background: string;
   ink: string;
 }
 
-const HOME_BG = "#15101f";
-export const HOME: Atmosphere = { background: HOME_BG, ink: inkFor(HOME_BG, ["#f1cf8f", "#c9b5ff", "#9fd8ff"]) };
+export const HOME: Atmosphere = { background: HOME_COLORS.surface, ink: HOME_COLORS.ink };
 
 let current: Atmosphere = HOME;
-export const currentAtmosphere = () => current;
 
 function apply(next: Atmosphere): void {
   current = next;
@@ -18,7 +16,6 @@ function apply(next: Atmosphere): void {
   root.style.setProperty("--bg", next.background);
   root.style.setProperty("--ink", next.ink);
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next.background);
-  window.dispatchEvent(new CustomEvent("aura:atmosphere", { detail: next }));
 }
 
 export function initAtmosphere(): void {
@@ -27,6 +24,7 @@ export function initAtmosphere(): void {
 
 export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+let cancelIris: (() => void) | null = null;
 let inFlight: { key: string; promise: Promise<void> } | null = null;
 
 export function irisTo(next: Atmosphere, origin?: { x: number; y: number }, duration = 1.25): Promise<void> {
@@ -38,6 +36,12 @@ export function irisTo(next: Atmosphere, origin?: { x: number; y: number }, dura
   });
   inFlight = { key, promise };
   return promise;
+}
+
+export function settleAtmosphere(next: Atmosphere): void {
+  cancelIris?.();
+  inFlight = null;
+  apply(next);
 }
 
 function runIris(next: Atmosphere, origin: { x: number; y: number } | undefined, duration: number): Promise<void> {
@@ -61,15 +65,23 @@ function runIris(next: Atmosphere, origin: { x: number; y: number } | undefined,
 
   const state = { r: 0 };
   return new Promise((resolve) => {
-    gsap
-      .timeline({
-        onComplete: () => {
-          apply(next);
-          veil.remove();
-          halo.remove();
-          resolve();
-        },
-      })
+    const finish = () => {
+      cancelIris = null;
+      veil.remove();
+      halo.remove();
+      resolve();
+    };
+    const timeline = gsap.timeline({
+      onComplete: () => {
+        apply(next);
+        finish();
+      },
+    });
+    cancelIris = () => {
+      timeline.kill();
+      finish();
+    };
+    timeline
       .fromTo(halo, { scale: 0, opacity: 0.9 }, { scale: 1.05, opacity: 0, duration: duration * 1.05, ease: "expo.inOut" }, 0)
       .to(
         state,

@@ -9,6 +9,7 @@ export default function App() {
       <Route path="/" element={<Aura />} />
       <Route path="/dna/:id" element={<Aura />} />
       <Route path="/album/:albumId" element={<Aura />} />
+      <Route path="/ritual/:ritualIds" element={<Aura />} />
       <Route path="/ler" element={<Scanner />} />
       <Route path="/privacidade" element={<Legal />} />
       <Route path="/privacy-policy" element={<Navigate to="/privacidade" replace />} />
