@@ -1,5 +1,5 @@
 import type { Aura } from "../core/aura";
-import { CARD, loadCardFonts, type CardFace } from "../core/cardLayout";
+import { CARD, loadCardFonts, VIDEO_SECONDS, type CardFace, type VideoMode } from "../core/cardLayout";
 import { createCardRenderer, STILL_PROGRESS, type CardRenderer } from "../core/cardRender";
 import type { Song } from "../core/song";
 import { coverPixels } from "./music";
@@ -7,7 +7,7 @@ import { videoFormat } from "./share";
 
 const FRAME_RATE = 30;
 const BITRATE = 12_000_000;
-const PREVIEW_WIDTH = 540;
+const PREVIEW_WIDTH = 720;
 const TAIL_MS = 80;
 const FRAME_GAP_MS = 1000 / FRAME_RATE - 5;
 
@@ -30,9 +30,9 @@ export function watchFilming(watcher: () => void): () => void {
 
 export interface CardStage {
   show(face: CardFace, still: boolean): void;
-  rehearse(still: boolean): void;
+  rehearse(mode: VideoMode, still: boolean): void;
   toPng(face: CardFace): Promise<Blob>;
-  record(options: { signal: AbortSignal; onProgress: (progress: number) => void }): Promise<Blob>;
+  record(options: { mode: VideoMode; signal: AbortSignal; onProgress: (progress: number) => void }): Promise<Blob>;
   dispose(): void;
 }
 
@@ -56,14 +56,14 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
     frame = 0;
   };
 
-  const loop = (paint: (progress: number) => void) => {
+  const loop = (seconds: number, paint: (progress: number) => void) => {
     const start = performance.now();
     let last = -Infinity;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
       if (now - last < FRAME_GAP_MS) return;
       last = now;
-      paint((Math.max(0, now - start) / 1000 / CARD.seconds) % 1);
+      paint((Math.max(0, now - start) / 1000 / seconds) % 1);
     };
     frame = requestAnimationFrame(tick);
   };
@@ -73,13 +73,13 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
       halt();
       size(PREVIEW_WIDTH);
       renderer.drawFace(canvas, face, still ? null : 0);
-      if (!still) loop((progress) => renderer.drawFace(canvas, face, progress));
+      if (!still) loop(CARD.seconds, (progress) => renderer.drawFace(canvas, face, progress));
     },
-    rehearse(still) {
+    rehearse(mode, still) {
       halt();
       size(PREVIEW_WIDTH);
-      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, true);
-      if (!still) loop((progress) => renderer.drawScene(canvas, progress, true));
+      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, { mode, open: true });
+      if (!still) loop(VIDEO_SECONDS[mode], (progress) => renderer.drawScene(canvas, progress, { mode, open: true }));
     },
     toPng(face) {
       const sheet = document.createElement("canvas");
@@ -94,12 +94,12 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
         }, "image/png"),
       );
     },
-    record({ signal, onProgress }) {
+    record({ mode, signal, onProgress }) {
       halt();
       const format = videoFormat();
       if (!format) return Promise.reject(new Error("Gravação indisponível"));
       size(CARD.width);
-      renderer.drawScene(canvas, 0);
+      renderer.drawScene(canvas, 0, { mode });
       return new Promise<Blob>((resolve, reject) => {
         const stream = canvas.captureStream(FRAME_RATE);
         const recorder = new MediaRecorder(stream, { mimeType: format.type, videoBitsPerSecond: BITRATE });
@@ -144,11 +144,11 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
         let told = 0;
         let last = -Infinity;
         const tick = (now: number) => {
-          const progress = Math.min(1, Math.max(0, now - start) / 1000 / CARD.seconds);
+          const progress = Math.min(1, Math.max(0, now - start) / 1000 / VIDEO_SECONDS[mode]);
           if (progress < 1) frame = requestAnimationFrame(tick);
           if (now - last < FRAME_GAP_MS && progress < 1) return;
           last = now;
-          renderer.drawScene(canvas, progress);
+          renderer.drawScene(canvas, progress, { mode });
           if (progress - told >= 0.02) onProgress((told = progress));
           if (progress === 1) tail = setTimeout(() => recorder.state !== "inactive" && recorder.stop(), TAIL_MS);
         };

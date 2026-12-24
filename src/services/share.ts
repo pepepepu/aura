@@ -1,4 +1,4 @@
-import type { CardFace } from "../core/cardLayout";
+import type { CardFace, VideoMode } from "../core/cardLayout";
 
 export function auraPath(ids: readonly string[]): string {
   return `/${["musica", "sinastria", "ritual"][ids.length - 1]}/${ids.join("-")}`;
@@ -43,6 +43,7 @@ export type Delivery = "shared" | "saved" | "cancelled" | "blocked";
 export interface ShareState {
   mode: ShareMode;
   face: CardFace;
+  videoMode: VideoMode;
   phase: SharePhase;
   progress: number;
   videoUrl: string | null;
@@ -59,13 +60,17 @@ interface ShareDependencies {
   name: string;
   video: VideoFormat | null;
   renderImage: (face: CardFace) => Promise<Blob>;
-  recordVideo: (options: { signal: AbortSignal; onProgress: (progress: number) => void }) => Promise<Blob>;
+  recordVideo: (options: { mode: VideoMode; signal: AbortSignal; onProgress: (progress: number) => void }) => Promise<Blob>;
   deliver?: (file: File, url: string) => Promise<Delivery>;
   createUrl?: (file: File) => string;
   revokeUrl?: (url: string) => void;
 }
 
 const FACE_NAMES: Record<CardFace, string> = { front: "frente", back: "verso" };
+
+const ECHO_MS = 450;
+
+const VIDEO_NAMES: Record<VideoMode, string> = { front: "frente", flip: "com-verso" };
 
 const VIDEO_TYPES: VideoFormat[] = [
   ...["video/mp4;codecs=avc1.640028", "video/mp4;codecs=avc1.4D0028", "video/mp4;codecs=avc1", "video/mp4"].map((type) => ({ type, extension: "mp4" as const })),
@@ -124,10 +129,11 @@ export function fileNameOf(number: string, archetype: string): string {
 }
 
 export function createShareFlow({ name, video, renderImage, recordVideo, deliver = deliverFile, createUrl = (file) => URL.createObjectURL(file), revokeUrl = (url) => URL.revokeObjectURL(url) }: ShareDependencies) {
-  let state: ShareState = { mode: "image", face: "front", phase: "rest", progress: 0, videoUrl: null, message: null, failed: false };
+  let state: ShareState = { mode: "image", face: "front", videoMode: "front", phase: "rest", progress: 0, videoUrl: null, message: null, failed: false };
   let made: { file: File; url: string } | null = null;
   let recording: AbortController | null = null;
   let turn = 0;
+  let began = 0;
   const listeners = new Set<() => void>();
 
   const update = (patch: Partial<ShareState>) => {
@@ -140,7 +146,7 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
     made = null;
   };
 
-  const keep = (blob: Blob, extension: string, label = name) => {
+  const keep = (blob: Blob, extension: string, label: string) => {
     discard();
     const file = new File([blob], `${label}.${extension}`, { type: blob.type });
     made = { file, url: createUrl(file) };
@@ -165,15 +171,25 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
     const controller = new AbortController();
     recording = controller;
     update({ phase: "recording", progress: 0, message: null, failed: false });
-    const blob = await recordVideo({
+    const { videoMode } = state;
+    const job = recordVideo({
+      mode: videoMode,
       signal: controller.signal,
       onProgress: (progress) => {
         if (current === turn) update({ progress });
       },
     });
+    began = Date.now();
+    const blob = await job;
     if (current !== turn) return;
     recording = null;
-    update({ phase: "rest", progress: 1, videoUrl: keep(blob, video.extension).url, message: "Vídeo pronto" });
+    update({ phase: "rest", progress: 1, videoUrl: keep(blob, video.extension, `${name}-${VIDEO_NAMES[videoMode]}`).url, message: "Vídeo pronto" });
+  };
+
+  const cancel = () => {
+    if (state.phase !== "recording") return;
+    reset();
+    update({ phase: "rest", progress: 0, message: null, failed: false });
   };
 
   return {
@@ -195,6 +211,11 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
       reset();
       update({ face, message: null, failed: false });
     },
+    setVideoMode(videoMode: VideoMode) {
+      if (videoMode === state.videoMode || state.mode !== "video" || (state.phase !== "rest" && state.phase !== "recording")) return;
+      reset();
+      update({ videoMode, phase: "rest", progress: 0, videoUrl: null, message: null, failed: false });
+    },
     async act(): Promise<void> {
       if (state.phase !== "rest" || (state.mode === "video" && !video)) return;
       const current = turn;
@@ -213,10 +234,9 @@ export function createShareFlow({ name, video, renderImage, recordVideo, deliver
         update({ phase: "rest", progress: 0, failed: true, message: filming ? "O vídeo não foi gerado. Mantenha esta tela aberta e tente de novo." : "A imagem não foi gerada. Tente de novo." });
       }
     },
-    cancel() {
-      if (state.phase !== "recording") return;
-      reset();
-      update({ phase: "rest", progress: 0, message: null, failed: false });
+    cancel,
+    interrupt() {
+      if (Date.now() - began >= ECHO_MS) cancel();
     },
     dispose() {
       reset();

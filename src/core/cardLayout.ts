@@ -5,6 +5,9 @@ export const CARD = { width: 1080, height: 1920, seconds: 9.4 };
 export const CARD_SAFE = { top: 134, bottom: 134 };
 export const COLOPHON = "aaauraaa.vercel.app";
 
+export type VideoMode = "front" | "flip";
+export const VIDEO_SECONDS: Record<VideoMode, number> = { front: 6, flip: CARD.seconds };
+
 export type CardFace = "front" | "back";
 export const FACES: readonly CardFace[] = ["front", "back"];
 
@@ -57,13 +60,13 @@ export const INNER = CARD.width - MARGIN * 2;
 export const CROWN = 128;
 export const FOOT = 1776;
 
-const TITLE_WIDTH = 820;
+const TITLE_WIDTH = 880;
 const READING_WIDTH = 740;
-const NUMBER = { size: 728, width: 760 };
+const NUMBER = { size: 800, width: 836 };
 export const TITLE_LEADING = 1.05;
 
 export const INDEX: Face = { size: 28, weight: 500, spacing: 0.2 };
-export const MARK: Face = { size: 64, italic: true, spacing: -0.02 };
+export const MARK: Face = { size: 60, italic: true, spacing: -0.02 };
 export const SEAL: Face = { size: 104, italic: true, spacing: -0.02 };
 export const NUMERAL: Face = { size: 40, weight: 500, spacing: 0.2 };
 
@@ -172,9 +175,9 @@ export function layoutFront(ctx: Context, { symbols: { number, archetype, readin
   for (let shrink = 1; ; shrink -= 0.02) {
     const numeral: Face = { size: NUMBER.size * shrink, spacing: -0.055 };
     numeral.size *= Math.min(1, (NUMBER.width * shrink) / measure(ctx, number, numeral));
-    const title: Face = { size: 116 * Math.max(0.72, shrink), spacing: -0.02 };
-    if (wrap(ctx, archetype, title, TITLE_WIDTH).length > 1) title.size *= 0.965;
-    const verse: Face = { size: Math.round([48, 46, 45][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
+    const title: Face = { size: 128 * Math.max(0.72, shrink), spacing: -0.02 };
+    if (wrap(ctx, archetype, title, TITLE_WIDTH).length > 1) title.size *= 0.96;
+    const verse: Face = { size: Math.round([46, 44, 43][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
     const titleLines = wrap(ctx, archetype, title, TITLE_WIDTH);
     const readingLines = sentencesOf(reading).flatMap((sentence) => wrap(ctx, sentence, verse, READING_WIDTH));
     ctx.font = fontOf(numeral);

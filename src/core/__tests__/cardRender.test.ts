@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
-import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, measure, type CardFace } from "../cardLayout";
-import { actAt, backFieldOf, createCardRenderer, exposureAt, focusAt, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
+import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, measure, VIDEO_SECONDS, type CardFace } from "../cardLayout";
+import { actAt, backFieldOf, createCardRenderer, exposureAt, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
 import { GRAIN_PEAK, paintGrain } from "../auraRender";
 import { contrastRatio, hexToRgb, rgbToHex } from "../color";
 import { versoOf } from "../engraving";
@@ -139,7 +139,7 @@ describe("cartão de duas faces", () => {
         expect(plan.readingTop).toBeGreaterThan(plan.titleTop + plan.titleLines.length * plan.title.size);
         expect(plan.end).toBeLessThanOrEqual(plan.rule - 55);
         expect(plan.rule + 34 + plan.row * songs).toBeLessThan(FOOT - 55);
-        expect(plan.reading.size).toBeGreaterThanOrEqual(38);
+        expect(plan.reading.size).toBeGreaterThanOrEqual(36);
       }
     }
   });
@@ -267,18 +267,18 @@ describe("virada do cartão", () => {
     for (const { fill } of blocks) expect(Number(/, ([\d.e-]+)\)$/.exec(fill)![1])).toBeLessThan(0.02);
     expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === CARD.width && args[4] === CARD.height)).toBe(true);
     calls.length = 0;
-    renderer.drawScene(target, 0.38, true);
+    renderer.drawScene(target, 0.38, { open: true });
     expect(calls.filter(({ name }) => name === "clearRect")).toHaveLength(1);
   });
 
   it("guarda a face por alguns quadros durante a virada", () => {
     const { calls, renderer, target } = setup(CASES[4][1]);
-    renderer.drawScene(target, 0.37, true);
+    renderer.drawScene(target, 0.37, { open: true });
     const washes = () => calls.filter(({ name }) => name === "putImageData").length;
     const before = washes();
-    renderer.drawScene(target, 0.3701, true);
+    renderer.drawScene(target, 0.3701, { open: true });
     expect(washes()).toBe(before);
-    renderer.drawScene(target, 0.42, true);
+    renderer.drawScene(target, 0.42, { open: true });
     expect(washes()).toBeGreaterThan(before);
   });
 
@@ -385,14 +385,21 @@ describe("virada do cartão", () => {
     }
   });
 
-  it("foca a tipografia ao fim da virada e a deixa nítida para a leitura", () => {
-    const at = (seconds: number) => focusAt(seconds / CARD.seconds);
-    expect(at(4.3)).toBeLessThan(0.5);
-    expect(at(5.1)).toBe(1);
-    expect(at(8.4)).toBe(1);
-    expect(at(1)).toBe(1);
-    const values = Array.from({ length: 30 }, (_, i) => at(4.3 + i * 0.03));
-    values.slice(1).forEach((value, i) => expect(value).toBeGreaterThanOrEqual(values[i]));
+  it("entrega a frente nítida desde o primeiro quadro da virada, sem camada borrada", () => {
+    const { calls, canvases, renderer, target } = setup(CASES[0][1]);
+    renderer.drawScene(target, 0);
+    const turning = Array.from({ length: 1880 }, (_, i) => i / 1880).filter((progress) => turnAt(progress).face === "front");
+    const pictures = new Set<unknown>();
+    for (const progress of [turning[0], 4.25 / CARD.seconds, 4.31 / CARD.seconds, 4.6 / CARD.seconds, 6 / CARD.seconds, turning.at(-1)!]) {
+      calls.length = 0;
+      renderer.drawScene(target, progress);
+      const prints = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3 && (args[0] as HTMLCanvasElement).width === CARD.width);
+      expect(prints.length).toBeGreaterThan(0);
+      for (const { args } of prints) pictures.add(args[0]);
+      expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && (args[0] as HTMLCanvasElement).width > 80 && (args[0] as HTMLCanvasElement).width < CARD.width / 2)).toBe(false);
+    }
+    expect(pictures.size).toBeGreaterThan(1);
+    expect(canvases.every((canvas) => !("filter" in canvas.getContext("2d")!) || !canvas.getContext("2d")!.filter)).toBe(true);
   });
 
   it("respira a exposição entre 1% e 2%, sem piscar", () => {
@@ -408,12 +415,12 @@ describe("virada do cartão", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     for (const [, input] of CASES) {
       const plan = layoutFront(ctx, input.aura, input.songs.length);
-      expect(plan.number.size).toBeLessThanOrEqual(728);
-      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(761);
-      expect(plan.title.size).toBeLessThanOrEqual(116);
+      expect(plan.number.size).toBeLessThanOrEqual(800);
+      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(837);
+      expect(plan.title.size).toBeLessThanOrEqual(128);
       expect(plan.reading.size).toBeLessThanOrEqual(48);
       expect(plan.leading / plan.reading.size).toBeGreaterThanOrEqual(1.3);
-      expect(plan.rule - plan.end).toBeGreaterThanOrEqual(80);
+      expect(plan.rule - plan.end).toBeGreaterThanOrEqual(56);
     }
   });
 
@@ -432,6 +439,57 @@ describe("virada do cartão", () => {
     expect([...out.slice(0, 4)]).toEqual([18, 52, 86, 255]);
     expect(out[4]).toBeGreaterThan(220);
     expect(out[6]).toBe(255);
+  });
+});
+
+describe("vídeo só com a frente", () => {
+  const { front: seconds } = VIDEO_SECONDS;
+
+  it.each(CASES)("desenha apenas a frente nítida em todo o ciclo da aura %s", (_name, input) => {
+    const { calls, canvases, renderer, target } = setup(input);
+    renderer.drawFace(target, "back");
+    const backPrint = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0];
+    renderer.drawFace(target, "front");
+    const frontPrint = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0];
+    const at = (canvas: unknown) => canvases.indexOf(canvas as HTMLCanvasElement);
+    const sheets = new Set(Array.from({ length: 4 }, (_, i) => canvases[at(frontPrint) + i]));
+    expect(sheets.has(backPrint as HTMLCanvasElement)).toBe(false);
+    const seen = new Set<unknown>();
+    let drawings = 0;
+    for (let i = 0; i <= seconds * 30; i++) {
+      calls.length = 0;
+      renderer.drawScene(target, i / (seconds * 30), { mode: "front" });
+      expect(calls.some(({ name }) => ["rotate", "ellipse", "strokeText", "clearRect", "createLinearGradient"].includes(name))).toBe(false);
+      const pictures = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).map(({ args }) => args[0]);
+      expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 9)).toBe(false);
+      if (pictures.length > 1) {
+        drawings++;
+        expect(sheets.has(pictures[0] as HTMLCanvasElement)).toBe(true);
+        seen.add(pictures[0]);
+      }
+    }
+    expect(seen.size).toBe(4);
+    expect(drawings / seconds).toBeGreaterThanOrEqual(9.5);
+    expect(drawings / seconds).toBeLessThanOrEqual(12);
+  });
+
+  it("fecha o ciclo sem salto na aura nem na exposição", () => {
+    expect(seconds).toBeGreaterThanOrEqual(5.5);
+    expect(seconds).toBeLessThanOrEqual(6.5);
+    expect(VIDEO_SECONDS.flip).toBe(CARD.seconds);
+    const [start, end] = [loopTime(0, seconds), loopTime(1, seconds)];
+    expect(end.time).toBeCloseTo(start.time, 6);
+    expect(end.signal!.bass).toBeCloseTo(start.signal!.bass, 6);
+    expect(exposureAt(1, seconds)).toBeCloseTo(exposureAt(0, seconds), 10);
+    const pace = (length: number) => Math.max(...Array.from({ length: length * 30 }, (_, i) => Math.abs(loopTime((i + 1) / (length * 30), length).time - loopTime(i / (length * 30), length).time)));
+    expect(pace(seconds)).toBeLessThan(pace(CARD.seconds) * 1.05);
+  });
+
+  it("zera todos os canvases depois do ciclo", () => {
+    const { canvases, renderer, target } = setup(CASES[2][1]);
+    renderer.drawScene(target, 0.5, { mode: "front" });
+    renderer.dispose();
+    expect(canvases.every(({ width, height }) => width === 0 && height === 0)).toBe(true);
   });
 });
 
