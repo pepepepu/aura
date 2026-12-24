@@ -29,8 +29,8 @@ export const MIN_QUERY = 2;
 const SEARCH_DELAY_MS = 320;
 
 const NOTICES = {
-  duplicate: "Essa música já faz parte do seu ritual.",
-  full: "Seu ritual já tem três músicas. Tire uma para trocar.",
+  duplicate: "Essa música já está no ritual.",
+  full: "Toque em uma capa para trocar.",
 };
 
 export const isSearching = ({ query }: Pick<HomeState, "query">) => query.trim().length >= MIN_QUERY;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { auraLink, copyText } from "../services/share";
 
-const LABELS = { rest: "Copiar link", copied: "Link copiado", failed: "Não foi possível copiar" };
+const LABELS = { rest: "Copiar link", copied: "Link copiado", failed: "Não copiou" };
 const FEEDBACK_MS = 2400;
 
 export function CopyLink({ ids }: { ids: readonly string[] }) {

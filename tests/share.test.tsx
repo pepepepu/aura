@@ -1,0 +1,213 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildTrackAura } from "../src/core/aura";
+import { paletteFromPixels } from "../src/core/palette";
+import { createShareFlow, deliverFile, fileNameOf, videoFormat, type Delivery, type ShareState } from "../src/services/share";
+import { ShareActions, ShareSheet } from "../src/ui/ShareSheet";
+
+const PNG = () => new Blob(["png"], { type: "image/png" });
+const MP4 = () => new Blob(["mp4"], { type: "video/mp4" });
+
+const renderImage = vi.fn<() => Promise<Blob>>();
+const recordVideo = vi.fn<(options: { signal: AbortSignal; onProgress: (progress: number) => void }) => Promise<Blob>>();
+const deliver = vi.fn<(file: File, url: string) => Promise<Delivery>>();
+const alive = new Set<string>();
+let count = 0;
+
+const makeFlow = (video: Parameters<typeof createShareFlow>[0]["video"] = { type: "video/mp4", extension: "mp4" }) =>
+  createShareFlow({
+    name: "aura-333-romã",
+    video,
+    renderImage,
+    recordVideo,
+    deliver,
+    createUrl: () => {
+      const url = `blob:${++count}`;
+      alive.add(url);
+      return url;
+    },
+    revokeUrl: (url) => alive.delete(url),
+  });
+
+beforeEach(() => {
+  count = 0;
+  alive.clear();
+  renderImage.mockReset().mockImplementation(async () => PNG());
+  recordVideo.mockReset().mockImplementation(async ({ onProgress }) => {
+    onProgress(0.5);
+    return MP4();
+  });
+  deliver.mockReset().mockResolvedValue("saved");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("exportação da imagem", () => {
+  it("gera uma vez só com toques repetidos e avisa quando termina", async () => {
+    const flow = makeFlow();
+    const jobs = [flow.act(), flow.act(), flow.act()];
+    expect(flow.getState().phase).toBe("rendering");
+    await Promise.all(jobs);
+    expect(renderImage).toHaveBeenCalledTimes(1);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][0]).toMatchObject({ name: "aura-333-romã.png", type: "image/png" });
+    expect(flow.getState()).toMatchObject({ phase: "rest", message: "Baixado", failed: false });
+    await flow.act();
+    expect(renderImage).toHaveBeenCalledTimes(1);
+  });
+
+  it("mantém o arquivo vivo até trocar de modo ou fechar, sem prazo curto", async () => {
+    vi.useFakeTimers();
+    const flow = makeFlow();
+    await flow.act();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(alive.size).toBe(1);
+    flow.setMode("video");
+    expect(alive.size).toBe(0);
+    await flow.act();
+    expect(alive.size).toBe(1);
+    flow.dispose();
+    expect(alive.size).toBe(0);
+  });
+
+  it("explica a falha e permite tentar de novo", async () => {
+    renderImage.mockRejectedValueOnce(new Error("memória"));
+    const flow = makeFlow();
+    await flow.act();
+    expect(flow.getState()).toMatchObject({ phase: "rest", failed: true });
+    expect(flow.getState().message).toContain("Tente de novo");
+    await flow.act();
+    expect(flow.getState()).toMatchObject({ failed: false, message: "Baixado" });
+  });
+
+  it("ignora o resultado se a tela fechar no meio", async () => {
+    let finish: (blob: Blob) => void = () => undefined;
+    renderImage.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    const flow = makeFlow();
+    const job = flow.act();
+    flow.dispose();
+    finish(PNG());
+    await job;
+    expect(deliver).not.toHaveBeenCalled();
+    expect(alive.size).toBe(0);
+  });
+});
+
+describe("exportação do vídeo", () => {
+  it("separa gerar de compartilhar para usar um toque novo", async () => {
+    const flow = makeFlow();
+    flow.setMode("video");
+    const seen: number[] = [];
+    flow.subscribe(() => seen.push(flow.getState().progress));
+    await Promise.all([flow.act(), flow.act()]);
+    expect(recordVideo).toHaveBeenCalledTimes(1);
+    expect(seen).toContain(0.5);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(flow.getState()).toMatchObject({ phase: "rest", videoUrl: "blob:1", message: "Vídeo pronto" });
+    deliver.mockResolvedValueOnce("shared");
+    await flow.act();
+    expect(recordVideo).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][0]).toMatchObject({ name: "aura-333-romã.mp4", type: "video/mp4" });
+    expect(flow.getState().message).toBe("Pronto");
+  });
+
+  it("cancela a gravação e volta ao início", async () => {
+    let aborted = false;
+    recordVideo.mockImplementation(({ signal }) => new Promise((_, reject) => signal.addEventListener("abort", () => ((aborted = true), reject(new DOMException("x", "AbortError"))))));
+    const flow = makeFlow();
+    flow.setMode("video");
+    const job = flow.act();
+    flow.setMode("image");
+    expect(flow.getState()).toMatchObject({ mode: "video", phase: "recording" });
+    flow.cancel();
+    await job;
+    expect(aborted).toBe(true);
+    expect(flow.getState()).toMatchObject({ mode: "video", phase: "rest", failed: false, message: null, videoUrl: null });
+    expect(alive.size).toBe(0);
+  });
+
+  it("não grava nem entrega imagem no lugar quando falta suporte", async () => {
+    expect(videoFormat()).toBeNull();
+    const flow = makeFlow(null);
+    flow.setMode("video");
+    await flow.act();
+    expect(recordVideo).not.toHaveBeenCalled();
+    expect(renderImage).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+    const markup = renderToStaticMarkup(<ShareActions state={flow.getState()} flow={flow} ready shares={false} />);
+    expect(markup).toContain("Este navegador não grava vídeo");
+    expect(markup).not.toContain("Gerar vídeo");
+  });
+
+  it("prefere MP4 e aceita WebM", () => {
+    vi.stubGlobal("HTMLCanvasElement", class {
+      captureStream() {}
+    });
+    vi.stubGlobal("MediaRecorder", { isTypeSupported: () => true });
+    expect(videoFormat()?.extension).toBe("mp4");
+    vi.stubGlobal("MediaRecorder", { isTypeSupported: (type: string) => type.startsWith("video/webm") });
+    expect(videoFormat()).toEqual({ type: "video/webm;codecs=vp9", extension: "webm" });
+  });
+});
+
+describe("entrega do arquivo", () => {
+  const file = new File(["x"], "aura.png", { type: "image/png" });
+  const setup = (coarse: boolean, share: () => Promise<void>) => {
+    const link = { click: vi.fn(), remove: vi.fn(), href: "", download: "" };
+    vi.stubGlobal("navigator", { canShare: () => true, share: vi.fn(share) });
+    vi.stubGlobal("window", { matchMedia: () => ({ matches: coarse }) });
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    return link;
+  };
+  const failing = (name: string) => () => Promise.reject(new DOMException("x", name));
+
+  it("usa o compartilhamento do aparelho no toque e baixa no computador", async () => {
+    let link = setup(true, async () => undefined);
+    await expect(deliverFile(file, "blob:1")).resolves.toBe("shared");
+    expect(link.click).not.toHaveBeenCalled();
+    link = setup(false, async () => undefined);
+    await expect(deliverFile(file, "blob:1")).resolves.toBe("saved");
+    expect(link).toMatchObject({ href: "blob:1", download: "aura.png" });
+  });
+
+  it("respeita a desistência, pede outro toque quando o gesto expira e baixa se o resto falhar", async () => {
+    setup(true, failing("AbortError"));
+    await expect(deliverFile(file, "blob:1")).resolves.toBe("cancelled");
+    setup(true, failing("NotAllowedError"));
+    await expect(deliverFile(file, "blob:1")).resolves.toBe("blocked");
+    const link = setup(true, failing("DataError"));
+    await expect(deliverFile(file, "blob:1")).resolves.toBe("saved");
+    expect(link.click).toHaveBeenCalledTimes(1);
+  });
+
+  it("dá nomes simples aos arquivos", () => {
+    expect(fileNameOf("333", "Cântaro de Água Funda")).toBe("aura-333-cantaro-de-agua-funda");
+    expect(fileNameOf("111", "Vaga-lume à Queima-Roupa")).toBe("aura-111-vaga-lume-a-queima-roupa");
+  });
+});
+
+describe("janela de compartilhamento", () => {
+  const aura = buildTrackAura({ song: { id: "1", title: "Oceano", artist: "Djavan" }, duration: 200, sound: null, palette: paletteFromPixels([]) });
+  const state: ShareState = { mode: "video", phase: "recording", progress: 0.42, videoUrl: null, message: null, failed: false };
+
+  it("se anuncia como diálogo, com saída e formatos nomeados", () => {
+    const markup = renderToStaticMarkup(<ShareSheet aura={aura} songs={[]} onClose={() => undefined} />);
+    expect(markup).toMatch(/role="dialog" aria-modal="true" aria-label="Compartilhar aura"/);
+    expect(markup.indexOf("← Fechar")).toBeLessThan(markup.indexOf("Imagem"));
+    expect(markup).toContain('role="group" aria-label="Formato"');
+    expect(markup).toMatch(/disabled=""><span>Baixar imagem/);
+  });
+
+  it("mostra o progresso, permite cancelar e trava a troca de formato", () => {
+    const markup = renderToStaticMarkup(<ShareActions state={state} flow={makeFlow()} ready shares />);
+    expect(markup).toContain('role="progressbar"');
+    expect(markup).toContain('aria-valuenow="42"');
+    expect(markup).toContain("Cancelar");
+    expect(markup.match(/disabled=""/g)).toHaveLength(2);
+    const done = renderToStaticMarkup(<ShareActions state={{ ...state, phase: "rest", videoUrl: "blob:1" }} flow={makeFlow()} ready shares />);
+    expect(done).toContain("Salvar / Compartilhar");
+  });
+});

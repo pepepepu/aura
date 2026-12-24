@@ -41,7 +41,9 @@ export function ModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (mode
     if (!group || !line) return;
     const observer = new ResizeObserver(() => {
       const target = reach(group);
-      if (target && !gsap.isTweening(line)) gsap.set(line, target);
+      if (!target) return;
+      gsap.killTweensOf(line);
+      gsap.set(line, target);
     });
     observer.observe(group);
     return () => {

@@ -1,7 +1,7 @@
 import { gsap } from "gsap";
 import { reducedMotion } from "./atmosphere";
 
-const ABOVE = /^(cover|title|note:\d|status|tray|mark)/;
+const ABOVE = /^(cover|status|tray|mark)/;
 
 interface Snapshot {
   rects: Map<string, DOMRect>;
@@ -83,7 +83,7 @@ export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMo
       return;
     }
     if (kind === "tray") {
-      const line = node.querySelectorAll<HTMLElement>(".slot, .ritual-action");
+      const line = node.querySelectorAll<HTMLElement>(".slot, .ritual-count, .reveal-button");
       animate(node, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.5, ease: "power3.out" });
       line.forEach((step, i) => animate(step, { opacity: 0, y: 10, filter: blurred(BLUR) }, { opacity: 1, y: 0, filter: CLEAR, delay: i * 0.05, duration: 0.45, ease: "power2.out" }));
       return;

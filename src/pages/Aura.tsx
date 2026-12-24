@@ -3,6 +3,7 @@ import { Route, Routes, useLocation, useNavigate, type Location } from "react-ro
 import type { AuraField as AuraFieldModel } from "../core/aura";
 import type { Song } from "../core/song";
 import { auraSession, readTarget, useAura } from "../services/aura";
+import { isFilming, watchFilming } from "../services/card";
 import { homeStore } from "../services/home";
 import { preview } from "../services/preview";
 import { auraPath } from "../services/share";
@@ -34,6 +35,7 @@ export default function Aura() {
   const session = useAura();
   const homeField = useSyncExternalStore(homeStore.subscribe, readHomeField, readHomeField);
   const listening = useListening();
+  const filming = useSyncExternalStore(watchFilming, isFilming, isFilming);
 
   const [field, setField] = useState<AuraFieldModel>(homeField);
   const wanted = target ? (session.key === target.key ? session.field : null) : location.pathname === "/" ? homeField : null;
@@ -91,7 +93,7 @@ export default function Aura() {
   return (
     <div className="sky">
       <div className="sky-field">
-        <AuraField field={field} pulse={pulse} sound={sound} getAudioTime={preview.getTime} onTint={tintAtmosphere} />
+        <AuraField paused={filming} field={field} pulse={pulse} sound={sound} getAudioTime={preview.getTime} onTint={tintAtmosphere} />
       </div>
       <div ref={pageRef} className="page" inert={location.pathname !== shown.pathname}>
         <Routes location={shown}>

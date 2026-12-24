@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Aura } from "../core/aura";
 import { plateOf } from "../core/plate";
@@ -8,6 +9,7 @@ import { preview, type PreviewPlayer } from "../services/preview";
 import { CopyLink } from "../ui/CopyLink";
 import { Engraving, Star } from "../ui/Engraving";
 import { dissolve, unfold } from "../ui/passage";
+import { ShareSheet } from "../ui/ShareSheet";
 import { TopBar } from "../ui/TopBar";
 import { TrackList } from "../ui/TrackList";
 import { useListening } from "../ui/useListening";
@@ -95,6 +97,8 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
   const listening = useListening(player);
   const [open, setOpen] = useState(status === "ready");
   const mainRef = useRef<HTMLElement>(null);
+  const shareRef = useRef<HTMLButtonElement>(null);
+  const [sharing, setSharing] = useState(false);
   const waitingRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -116,44 +120,50 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
     };
   }, [songs, ritual]);
 
+  const closeShare = useCallback(() => {
+    flushSync(() => setSharing(false));
+    shareRef.current?.focus({ preventScroll: true });
+  }, []);
+
   const failed = status === "offline" || status === "missing" || status === "invalid";
-  const current = songs.find((song) => song.previewUrl && song.previewUrl === listening.url) ?? songs.find((song) => song.previewUrl);
-  const playing = listening.state === "playing" && current?.previewUrl === listening.url;
+  const playing = listening.state === "playing" && songs.some((song) => song.previewUrl !== null && song.previewUrl === listening.url);
   const listen = (song: Song) => {
     if (song.previewUrl) player.toggle(song.previewUrl);
+    else player.stop(0.4);
   };
 
   return (
-    <main ref={mainRef} className="reading" tabIndex={-1} aria-busy={status === "loading" || status === "listening"}>
-      <TopBar>
-        {songs.length > 0 && (
-          <>
-            {current ? (
-              <button type="button" className="text-button" onClick={() => listen(current)}>
-                <span>{playing ? "Pausar" : "Ouvir"}</span>
-              </button>
-            ) : (
-              <span className="top-note">Sem prévia</span>
-            )}
-            <CopyLink ids={songs.map((song) => song.id)} />
-          </>
-        )}
-      </TopBar>
-      <p className="sr-only" role="status">
-        {open && aura ? `Aura revelada: ${aura.symbols.archetype}` : songs.length ? "Lendo a aura" : ""}
-      </p>
-      <div className="stage">
-        {failed ? (
-          <Failure state={state} ritual={ritual} onRetry={session.retry} />
-        ) : open && aura ? (
-          <Revealed aura={aura} playing={playing} />
-        ) : (
-          <div ref={waitingRef} className="waiting">
-            <Waiting found={songs.length > 0} ritual={ritual} />
-          </div>
-        )}
-      </div>
-      {songs.length > 0 && <TrackList songs={songs} tracks={aura?.tracks ?? null} listening={listening} onListen={listen} />}
-    </main>
+    <>
+      <main ref={mainRef} className="reading" tabIndex={-1} inert={sharing} data-hushed={sharing || undefined} aria-busy={status === "loading" || status === "listening"}>
+        <TopBar>
+          {songs.length > 0 && (
+            <>
+              <CopyLink ids={songs.map((song) => song.id)} />
+              {aura && (
+                <button ref={shareRef} type="button" className="text-button" aria-haspopup="dialog" onClick={() => setSharing(true)}>
+                  <span>Compartilhar</span>
+                </button>
+              )}
+            </>
+          )}
+        </TopBar>
+        <p className="sr-only" role="status">
+          {open && aura ? `Aura revelada: ${aura.symbols.archetype}` : songs.length ? "Lendo a aura" : ""}
+        </p>
+        <div className="stage">
+          {failed ? (
+            <Failure state={state} ritual={ritual} onRetry={session.retry} />
+          ) : open && aura ? (
+            <Revealed aura={aura} playing={playing} />
+          ) : (
+            <div ref={waitingRef} className="waiting">
+              <Waiting found={songs.length > 0} ritual={ritual} />
+            </div>
+          )}
+        </div>
+        {songs.length > 0 && <TrackList songs={songs} tracks={aura?.tracks ?? null} listening={listening} onListen={listen} />}
+      </main>
+      {sharing && aura && <ShareSheet aura={aura} songs={songs} onClose={closeShare} />}
+    </>
   );
 }

@@ -14,6 +14,7 @@ interface AuraFieldProps {
   field: AuraFieldModel;
   pulse?: AuraPulse | null;
   sound?: AuraSound | null;
+  paused?: boolean;
   getAudioTime?: () => number | null;
   onTint?: (tint: AuraTint, settled: boolean) => void;
   className?: string;
@@ -23,6 +24,7 @@ interface Engine {
   show(field: AuraFieldModel): void;
   pulse(origin: AuraPulse, force: number): void;
   listen(sound: AuraSound): void;
+  rest(paused: boolean): void;
   dispose(): void;
 }
 
@@ -40,6 +42,7 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
   const renderer = createAuraRenderer(morph.aura);
   let shown = initial;
   let moving = false;
+  let resting = false;
   let sample = createAudioSampler(initial);
   let waves: AuraWave[] = [];
   let frame = 0;
@@ -102,7 +105,7 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
       time = STILL_TIME;
       waves = [];
       paint(null);
-    } else if (!document.hidden) {
+    } else if (!document.hidden && !resting) {
       frame = requestAnimationFrame(tick);
     }
   };
@@ -136,6 +139,11 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
     listen(sound) {
       sample = createAudioSampler(sound);
     },
+    rest(paused) {
+      if (resting === paused) return;
+      resting = paused;
+      update();
+    },
     show(field) {
       if (shown === field) return;
       const heardTracks = new Set(shown.layers.filter((layer) => layer.origin === "cover").map((layer) => layer.track));
@@ -157,7 +165,7 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
   };
 }
 
-export function AuraField({ field, pulse, sound, getAudioTime, onTint, className }: AuraFieldProps) {
+export function AuraField({ field, pulse, sound, paused = false, getAudioTime, onTint, className }: AuraFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const fieldRef = useRef(field);
@@ -180,6 +188,10 @@ export function AuraField({ field, pulse, sound, getAudioTime, onTint, className
   useEffect(() => {
     engineRef.current?.listen(sound ?? field);
   }, [sound, field]);
+
+  useEffect(() => {
+    engineRef.current?.rest(paused);
+  }, [paused]);
 
   useEffect(() => {
     if (pulse) engineRef.current?.pulse(pulse, 1.3);

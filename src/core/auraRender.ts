@@ -21,6 +21,7 @@ export interface AuraWave {
 
 export interface AuraDrawOptions extends AuraPaintOptions {
   detail?: number;
+  grainTime?: number;
   grainSize?: number;
 }
 
@@ -307,6 +308,17 @@ export function paintGrain(out: Uint8ClampedArray, size: number, radiant: boolea
   }
 }
 
+export function paintFilm(out: Uint8ClampedArray, size: number): void {
+  const bright = new Uint8ClampedArray(out.length);
+  paintGrain(out, size, false);
+  paintGrain(bright, size, true);
+  for (let i = 0; i < bright.length; i += 4) {
+    if (out[i] !== 255) continue;
+    out[i] = out[i + 1] = out[i + 2] = bright[i];
+    out[i + 3] = bright[i + 3];
+  }
+}
+
 const createDomCanvas = () => document.createElement("canvas");
 
 export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLCanvasElement = createDomCanvas): AuraRenderer {
@@ -339,7 +351,7 @@ export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLC
   };
 
   return {
-    draw(ctx, { width, height, time, signal, waves, detail, grainSize = 1 }) {
+    draw(ctx, { width, height, time, signal, waves, detail, grainTime = time, grainSize = 1 }) {
       if (!(width >= 1) || !(height >= 1)) return;
       const size = detailSize(width, height, detail);
       const target = colorBuffer(size.width, size.height);
@@ -354,7 +366,7 @@ export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLC
       ctx.drawImage(target.canvas, 0, 0, width, height);
 
       const strength = GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
-      const random = seeded(Math.floor(finite(time) * GRAIN_FPS) + 1);
+      const random = seeded(Math.floor(finite(grainTime) * GRAIN_FPS) + 1);
       const dx = Math.floor(random() * GRAIN_TILE);
       const dy = Math.floor(random() * GRAIN_TILE);
       const scale = Math.max(1, grainSize);

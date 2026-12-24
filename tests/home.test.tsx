@@ -150,7 +150,7 @@ describe("ritual", () => {
     store.add(SONGS[0]);
     expect(store.add({ ...SONGS[0] })).toBe("duplicate");
     expect(store.getState().slots.filter(Boolean)).toHaveLength(1);
-    expect(store.getState().notice).toContain("já faz parte do seu ritual");
+    expect(store.getState().notice).toContain("já está no ritual");
     store.dismissNotice();
     expect(store.getState().notice).toBeNull();
     store.add(SONGS[0]);
@@ -162,7 +162,7 @@ describe("ritual", () => {
     SONGS.slice(0, 3).forEach(store.add);
     expect(store.add(SONGS[3])).toBe("full");
     expect(store.getState().slots.map((song) => song?.id)).toEqual(["11", "12", "13"]);
-    expect(store.getState().notice).toContain("já tem três músicas");
+    expect(store.getState().notice).toContain("Toque em uma capa");
   });
 
   it("gera o endereço só com três músicas, na ordem escolhida", () => {
@@ -252,7 +252,7 @@ describe("cores e contraste", () => {
     expect(home).not.toMatch(/backdrop-filter|box-shadow|drop-shadow|radial-gradient/);
     expect(home.match(/border-radius: [^;]+/g)).toEqual(["border-radius: 0"]);
     expect(home).not.toMatch(/#[0-9a-f]{6}/i);
-    for (const name of ["mode-option", "suggestion", "song", "slot-remove", "reveal-button", "home-clear", "text-button", "track-listen"]) expect(home).toMatch(new RegExp(`\\n\\.${name} \\{[^}]*background: none`));
+    for (const name of ["mode-option", "suggestion", "song", "slot-remove", "reveal-button", "home-clear", "text-button", "track-step", "share-mode"]) expect(home).toMatch(new RegExp(`\\n\\.${name} \\{[^}]*background: none`));
   });
 });
 
@@ -275,7 +275,7 @@ describe("acessibilidade", () => {
     store.add(makeSong("21", "Passarim"));
     const markup = render();
     expect(markup).toContain('role="group" aria-label="Modo de leitura"');
-    expect(markup).toContain('aria-label="Tirar Passarim do ritual"');
+    expect(markup).toContain('aria-label="Remover Passarim do passo 01"');
     expect(markup).toContain('aria-label="Limpar busca"');
     expect(markup).toContain('role="search"');
     expect(markup).toContain('aria-label="Busque a música do centro"');
@@ -286,11 +286,27 @@ describe("acessibilidade", () => {
   it("libera o botão principal só com o ritual completo", () => {
     store.setMode("ritual");
     store.add(SONGS[0]);
-    expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>.*Revelar aura/);
+    expect(render()).toContain(">1 / 3<");
+    expect(render()).not.toContain("Revelar aura");
     store.add(SONGS[1]);
     store.add(SONGS[2]);
     expect(render()).not.toContain("disabled");
-    expect(render()).toContain("Seu ritual está completo.");
+    expect(render()).toMatch(/<button[^>]*class="reveal-button"[^>]*><span class="reveal-label">Revelar aura →/);
+    expect(render()).not.toContain("3 / 3");
+  });
+
+  it("mostra a bandeja em uma linha, sem repetir rótulos, e remove pelo toque na capa", () => {
+    store.setMode("ritual");
+    store.add(SONGS[0]);
+    const markup = render();
+    const tray = markup.slice(markup.indexOf('class="ritual-tray"'));
+    expect(tray).not.toMatch(/tirar|à espera|slot-title|slot-note/i);
+    expect(tray).toContain(`aria-label="Remover ${SONGS[0].title} do passo 01"`);
+    expect(tray.match(/class="slot-step"/g)).toHaveLength(2);
+    expect(tray).not.toContain(`>${SONGS[0].title}<`);
+    store.remove(0);
+    expect(render()).toContain(">0 / 3<");
+    expect(css).toMatch(/\n\.slots \{[^}]*display: flex/);
   });
 
   it("anuncia só o que muda de verdade", async () => {
@@ -312,7 +328,7 @@ describe("acessibilidade", () => {
       expect(height).toBeGreaterThanOrEqual(44);
     }
     expect(css).toMatch(/\.home-clear \{[^}]*width: 44px;\s*height: 44px/);
-    expect(css).toMatch(/\.slot-remove \{[^}]*inset: -2px;\s*min-width: 44px;\s*min-height: 44px/);
+    expect(css).toMatch(/\.slot-remove \{[^}]*min-width: 44px;\s*min-height: 44px/);
     expect(css).toMatch(/\.home-bottom \{[^}]*safe-area-inset-bottom/);
   });
 

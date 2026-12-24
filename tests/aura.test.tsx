@@ -88,7 +88,8 @@ describe("tela da aura", () => {
     expect(textOf(markup)).toMatch(/Aura · Leitura(Campo (noturno|lunar|solar|em brasa)|Meia-luz)/);
     expect(markup).not.toMatch(/<dl|<dt|só pelas cores da capa|undefined|NaN/);
     expect(markup.match(/<h1/g)).toHaveLength(1);
-    expect(markup).toContain("<span>Ouvir</span>");
+    expect(markup.match(/<span>Ouvir<\/span>/g)).toHaveLength(1);
+    expect(markup).toContain("<span>Compartilhar</span>");
     expect(markup).toContain("Copiar link");
   });
 
@@ -96,9 +97,10 @@ describe("tela da aura", () => {
     open("/ritual/13-11-12");
     await flush();
     const markup = render("/ritual/13-11-12");
-    const order = ["01", "Faixa 13", "02", "Faixa 11", "03", "Faixa 12"].map((text) => markup.indexOf(`>${text}<`));
+    const order = ["01, Faixa 13", "02, Faixa 11", "03, Faixa 12"].map((text) => markup.indexOf(`aria-label="${text}"`));
     expect(order.every((at, i) => at > (order[i - 1] ?? 0))).toBe(true);
-    for (const id of ["11", "12", "13"]) expect(markup).toContain(`aria-label="Ouvir Faixa ${id}"`);
+    expect(markup.match(/aria-label="Ouvir Faixa/g)).toHaveLength(1);
+    expect(markup.match(/class="track-title"/g)).toHaveLength(1);
     expect(session.getState().aura!.kind).toBe("ritual");
     expect(markup).toContain("Ritual · Tríade");
     expect(markup).toContain('data-figure="triad"');
@@ -112,12 +114,14 @@ describe("tela da aura", () => {
     await flush();
     expect(session.getState().aura!.source).toBe("partial");
     const markup = render("/ritual/11-12-13");
-    expect(markup.match(/só pela capa/g)).toHaveLength(2);
-    expect(markup).not.toContain('aria-label="Ouvir Faixa 12"');
+    expect(markup).not.toContain("só pela capa");
+    const second = renderToStaticMarkup(<TrackList songs={[mute]} tracks={[session.getState().aura!.tracks[1]]} listening={{ state: "idle", url: null }} onListen={() => undefined} />);
+    expect(second).toContain("só pela capa");
+    expect(second).not.toContain("Ouvir");
     findSongs.mockResolvedValue([mute]);
     open("/musica/12");
     await flush();
-    expect(render("/musica/12")).toContain("só pelas cores da capa");
+    expect(render("/musica/12")).toContain("só pela capa");
     expect(render("/musica/12")).toContain("Sem prévia");
   });
 
@@ -132,11 +136,18 @@ describe("tela da aura", () => {
     expect(markup).not.toContain('role="alert"');
   });
 
-  it("indica qual faixa está tocando", () => {
+  it("mostra só a faixa ativa e marca o passo que está tocando", () => {
     const list = (url: string | null) => renderToStaticMarkup(<TrackList songs={SONGS} tracks={null} listening={{ state: "playing", url }} onListen={() => undefined} />);
     expect(list(SONGS[1].previewUrl)).toContain('aria-label="Pausar Faixa 12"');
-    expect(list(SONGS[1].previewUrl)).toContain('aria-label="Ouvir Faixa 11"');
+    SONGS.forEach((song, i) => {
+      const markup = list(song.previewUrl);
+      expect(markup).toContain(`aria-pressed="true" aria-label="0${i + 1}, ${song.title}"`);
+      expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1);
+      expect(markup.match(/class="track-title"/g)).toHaveLength(1);
+      expect(markup).toContain(`</span>${song.title}</p>`);
+    });
     expect(list(null)).not.toContain("Pausar");
+    expect(list(null)).toContain('aria-pressed="true" aria-label="01, Faixa 11"');
   });
 });
 

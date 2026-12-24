@@ -67,7 +67,7 @@ interface CoverSource {
 
 const paletteCache = new Map<string, PaletteEntry>();
 
-function readPalette(cover: string): Promise<Palette> {
+function loadCover(cover: string, size: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const settle = (finish: () => void) => {
@@ -81,18 +81,35 @@ function readPalette(cover: string): Promise<Palette> {
       img.src = "";
     }, COVER_TIMEOUT_MS);
     img.crossOrigin = "anonymous";
-    img.onload = () =>
-      settle(() => {
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 48;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) return reject(new Error("Canvas indisponível"));
-        ctx.drawImage(img, 0, 0, 48, 48);
-        resolve(paletteFromPixels(ctx.getImageData(0, 0, 48, 48).data));
-      });
+    img.onload = () => settle(() => resolve(img));
     img.onerror = () => settle(() => reject(new Error("Capa indisponível")));
-    img.src = `/api/cover?url=${encodeURIComponent(coverAt(cover, 100))}`;
+    img.src = `/api/cover?url=${encodeURIComponent(coverAt(cover, size))}`;
   });
+}
+
+async function readCover(cover: string, size: number, pixels: number): Promise<ImageData> {
+  const img = await loadCover(cover, size);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = pixels;
+  try {
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("Canvas indisponível");
+    ctx.drawImage(img, 0, 0, pixels, pixels);
+    return ctx.getImageData(0, 0, pixels, pixels);
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
+
+const readPalette = async (cover: string) => paletteFromPixels((await readCover(cover, 100, 48)).data);
+
+export async function coverPixels(cover: string): Promise<ImageData | null> {
+  if (!cover) return null;
+  try {
+    return await readCover(cover, 300, 224);
+  } catch {
+    return null;
+  }
 }
 
 export function loadPalette(song: CoverSource): Promise<Palette> {

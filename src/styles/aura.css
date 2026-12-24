@@ -207,10 +207,9 @@ img {
 
 .suggestion span,
 .home-foot a span,
-.slot-release,
 .reveal-label,
 .text-button span,
-.track-state span {
+.share-mode span {
   padding-bottom: 4px;
   background: linear-gradient(currentcolor, currentcolor) 0 100% / 0 1px no-repeat;
   transition: background-size 0.45s cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -219,10 +218,10 @@ img {
 .suggestion:focus-visible span,
 .suggestion.is-alone span,
 .home-foot a:focus-visible span,
-.reveal-button[data-awake] .reveal-label,
+.reveal-label,
 .text-button:focus-visible span,
 .text-button.is-main span,
-.track-state[data-playing] span {
+.share-mode[aria-pressed="true"] span {
   background-size: 100% 1px;
 }
 
@@ -601,17 +600,27 @@ img {
 }
 
 .ritual-tray {
-  display: grid;
-  gap: 8px;
-  padding-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--hairline);
+}
+
+.ritual-notice {
+  width: 100%;
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink-soft);
 }
 
 .slots {
   list-style: none;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  display: flex;
+  gap: 12px;
 }
 
 .slots:focus {
@@ -620,95 +629,45 @@ img {
 
 .slots:focus-visible {
   outline: 2px solid var(--focus-ring);
-  outline-offset: 6px;
+  outline-offset: 5px;
 }
 
 .slot {
-  position: relative;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  grid-template-areas:
-    "frame step"
-    "frame note"
-    "title title";
-  column-gap: 10px;
-}
-
-.slot-frame {
-  grid-area: frame;
-  width: 48px;
-  height: 48px;
-  overflow: hidden;
-  border: 1px solid var(--hairline);
-}
-
-.slot[data-filled] .slot-frame {
-  border-color: transparent;
-}
-
-.slot-cover {
-  width: 48px;
-  height: 48px;
-  margin: -1px;
+  width: 52px;
+  height: 52px;
 }
 
 .slot-step {
-  grid-area: step;
-  font-size: 17px;
-  line-height: 1.2;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border: 1px solid var(--hairline);
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
-}
-
-.slot-note {
-  grid-area: note;
-  align-self: end;
-  font-style: italic;
-  font-size: 17px;
-  line-height: 1.2;
-  color: var(--ink-soft);
-}
-
-.slot-title {
-  grid-area: title;
-  margin-top: 6px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 18px;
-  line-height: 1.3;
-}
-
-.slot:not([data-filled]) .slot-title {
   color: var(--ink-soft);
 }
 
 .slot-remove {
-  position: absolute;
-  inset: -2px;
+  display: block;
+  width: 100%;
+  height: 100%;
   min-width: 44px;
   min-height: 44px;
+  padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
 }
 
-.ritual-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.slot-cover {
+  width: 100%;
+  height: 100%;
 }
 
-.ritual-status {
-  font-style: italic;
-  font-size: 18px;
-  line-height: 1.25;
-  color: var(--ink-soft);
-}
-
-.ritual-status span {
-  display: inline-block;
+.ritual-count {
+  padding-right: 0;
+  margin-right: -0.24em;
+  font-variant-numeric: tabular-nums;
 }
 
 .reveal-button {
@@ -720,16 +679,8 @@ img {
   font-size: 24px;
   line-height: 1;
   white-space: nowrap;
-  color: var(--ink-soft);
-  cursor: pointer;
-}
-
-.reveal-button:disabled {
-  cursor: default;
-}
-
-.reveal-button[data-awake] {
   color: var(--ink);
+  cursor: pointer;
 }
 
 .sr-only {
@@ -765,13 +716,12 @@ img {
 
 @media (hover: hover) {
   .suggestion:hover span,
-  .home-foot a:hover span,
-  .slot:has(.slot-remove:hover) .slot-release {
+  .home-foot a:hover span {
     background-size: 100% 1px;
   }
 
   .text-button:not(:disabled):hover span,
-  .track:hover .track-state span {
+  .share-mode:not(:disabled):hover span {
     background-size: 100% 1px;
   }
 
@@ -785,20 +735,22 @@ img {
   }
 
   .song:hover .cover img,
-  .track:hover .cover img,
-  .slot:hover .cover img {
+  .track-step:hover .cover img {
     filter: grayscale(0.25) contrast(1.06) brightness(1.04);
   }
 
   .song:hover .cover::after,
-  .track:hover .cover::after,
-  .slot:hover .cover::after {
+  .track-step:hover .cover::after {
     opacity: 0.35;
+  }
+
+  .slot-remove:hover .cover {
+    opacity: 0.45;
   }
 }
 
-.slot:has(.slot-remove:focus-visible) .slot-release {
-  background-size: 100% 1px;
+.slot-remove:focus-visible .cover {
+  opacity: 0.45;
 }
 
 @media (min-width: 760px) {
@@ -807,22 +759,12 @@ img {
   }
 
   .ritual-tray {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 56px;
-    padding-top: 20px;
+    padding-top: 18px;
   }
 
-  .slots {
-    gap: 32px;
-  }
-
-  .ritual-action {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-    min-width: 210px;
-    text-align: right;
+  .slot {
+    width: 60px;
+    height: 60px;
   }
 }
 
@@ -845,26 +787,6 @@ img {
 
   .suggestions li:not(:last-child)::after {
     content: none;
-  }
-
-  .slot {
-    grid-template-columns: 44px minmax(0, 1fr);
-    column-gap: 8px;
-  }
-
-  .slot-frame,
-  .slot-cover {
-    width: 44px;
-    height: 44px;
-  }
-
-  .slot-step,
-  .slot-note {
-    font-size: 16px;
-  }
-
-  .slots {
-    gap: 10px;
   }
 }
 
@@ -904,8 +826,12 @@ img {
   }
 
   .ritual-tray {
-    gap: 2px;
-    padding-top: 12px;
+    padding-top: 10px;
+  }
+
+  .slot {
+    width: 46px;
+    height: 46px;
   }
 }
 
@@ -1162,30 +1088,51 @@ img {
 
 .tracks {
   flex: none;
-  list-style: none;
-  display: grid;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   padding: 14px 0 max(14px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--hairline);
 }
 
-.track {
-  position: relative;
+.track-steps {
+  flex: none;
   display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.track-cover {
-  width: 60px;
-  height: 60px;
+  gap: 8px;
 }
 
 .track-step {
-  flex: none;
-  font-size: 16px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-soft);
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0 7px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.track-step::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transition: transform 0.45s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+.track-step[aria-pressed="true"]::after {
+  transform: none;
+}
+
+.track-cover {
+  width: 56px;
+  height: 56px;
+}
+
+.tracks[data-ritual] .track-cover {
+  width: 48px;
+  height: 48px;
 }
 
 .track-text {
@@ -1203,6 +1150,13 @@ img {
 .track-title {
   font-size: 21px;
   line-height: 1.25;
+}
+
+.track-number {
+  margin-right: 8px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
 }
 
 .track-line {
@@ -1228,40 +1182,196 @@ img {
   content: "· ";
 }
 
-.track-state {
+.track-listen {
   flex: none;
-  font-style: italic;
-  font-size: 18px;
+  justify-content: flex-end;
 }
 
-.track-listen {
+@media (max-width: 520px) {
+  .tracks[data-ritual] {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    row-gap: 9px;
+    padding-top: 10px;
+  }
+
+  .tracks[data-ritual] .track-text {
+    flex: 0 0 100%;
+    order: -1;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .tracks[data-ritual] .track-title {
+    flex: 0 1 auto;
+    min-width: 45%;
+  }
+
+  .tracks[data-ritual] .track-line {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  .slots {
+    gap: 8px;
+  }
+
+  .ritual-tray {
+    column-gap: 8px;
+  }
+
+  .reveal-button {
+    font-size: 20px;
+  }
+}
+
+.reading {
+  transition: opacity 0.3s ease;
+}
+
+.reading[data-hushed] {
+  opacity: 0;
+}
+
+.share {
   position: absolute;
   inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+  color: var(--ink);
+  letter-spacing: 0.01em;
+  overflow: hidden;
+}
+
+.share .top-bar {
+  width: 100%;
+  max-width: 1240px;
+}
+
+.share-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.share-card {
+  display: block;
+  width: min(100cqw, 56.25cqh);
+  aspect-ratio: 9 / 16;
+  outline: 1px solid var(--hairline);
+}
+
+.share-card[hidden] {
+  display: none;
+}
+
+.share-panel {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 340px);
+  text-align: center;
+}
+
+.share-modes {
+  display: flex;
+  gap: 32px;
+}
+
+.share-mode {
   min-width: 44px;
-  min-height: 44px;
+  min-height: 46px;
+  padding: 0;
   border: 0;
   background: none;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--ink-soft);
   cursor: pointer;
 }
 
-.tracks[data-ritual] .track {
-  min-height: 56px;
+.share-mode[aria-pressed="true"] {
+  color: var(--ink);
 }
 
-.tracks[data-ritual] .track-cover {
-  width: 44px;
-  height: 44px;
+.share-mode:disabled {
+  cursor: default;
 }
 
-@media (min-width: 760px) {
-  .tracks[data-ritual] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: clamp(20px, 3.4vw, 48px);
+.share-detail {
+  margin-right: -0.24em;
+}
+
+.share-progress {
+  width: 180px;
+  height: 1px;
+  visibility: hidden;
+}
+
+.share-progress[data-active] {
+  visibility: visible;
+  background: color-mix(in oklab, var(--hairline) 45%, transparent);
+}
+
+.share-progress span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: 0 50%;
+}
+
+.share-note {
+  min-height: 1.35em;
+  margin-top: 4px;
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+@media (min-width: 900px) {
+  .share {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 72px;
+    padding-bottom: 40px;
   }
 
-  .tracks[data-ritual] .track-cover {
-    width: 56px;
-    height: 56px;
+  .share .top-bar {
+    grid-column: 1 / -1;
+  }
+
+  .share-stage {
+    justify-items: end;
+  }
+
+  .share-panel {
+    align-self: center;
+    justify-self: start;
+    justify-items: start;
+    text-align: left;
+    gap: 6px;
+  }
+}
+
+@media (max-height: 500px) {
+  .share {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .share .top-bar {
+    grid-column: 1 / -1;
   }
 }
 
@@ -1305,7 +1415,7 @@ img {
     gap: 20px;
   }
 
-  .track {
+  .tracks {
     gap: 12px;
   }
 
@@ -1341,10 +1451,6 @@ img {
 @media (max-height: 640px) {
   .tracks {
     padding: 8px 0 max(8px, env(safe-area-inset-bottom));
-  }
-
-  .tracks[data-ritual] .track {
-    min-height: 50px;
   }
 }
 

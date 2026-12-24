@@ -1,6 +1,5 @@
 import { useRef } from "react";
 import type { Song } from "../core/song";
-import { SLOT_NAMES } from "../services/home";
 import { Cover } from "./Cover";
 
 interface RitualTrayProps {
@@ -14,7 +13,6 @@ export function RitualTray({ slots, notice, onRemove, onReveal }: RitualTrayProp
   const listRef = useRef<HTMLOListElement>(null);
   const chosen = slots.filter(Boolean).length;
   const complete = chosen === slots.length;
-  const status = notice ?? (complete ? "Seu ritual está completo." : `${chosen} de ${slots.length} músicas escolhidas`);
 
   const remove = (index: number) => {
     onRemove(index);
@@ -23,33 +21,36 @@ export function RitualTray({ slots, notice, onRemove, onReveal }: RitualTrayProp
 
   return (
     <section className="ritual-tray" aria-label="Seu ritual" data-part="tray">
-      <ol className="slots" ref={listRef} tabIndex={-1}>
+      <p className="sr-only" role="status">
+        {notice ?? (complete ? "Ritual completo" : `${chosen} de ${slots.length} músicas escolhidas`)}
+      </p>
+      {notice && (
+        <p key={notice} className="ritual-notice" aria-hidden="true" data-part={`status:${notice}`}>
+          {notice}
+        </p>
+      )}
+      <ol className="slots" ref={listRef} tabIndex={-1} aria-label="Passos do ritual">
         {slots.map((song, i) => (
-          <li key={SLOT_NAMES[i]} className="slot" data-filled={song ? true : undefined}>
-            <span className="slot-frame">
-              {song && <Cover key={song.id} className="slot-cover" cover={song.cover} size={200} part={`cover:${i}:${song.id}`} />}
-            </span>
-            <span className="slot-step">{`0${i + 1}`}</span>
-            <span key={`acao:${song?.id ?? ""}`} className="slot-note" data-part={`note:${i}:${song?.id ?? ""}`}>
-              {song ? <span className="slot-release">tirar</span> : SLOT_NAMES[i]}
-            </span>
-            <span key={`titulo:${song?.id ?? ""}`} className="slot-title" data-part={`title:${i}:${song?.id ?? ""}`}>
-              {song ? song.title : "à espera"}
-            </span>
-            {song && <button type="button" className="slot-remove" aria-label={`Tirar ${song.title} do ritual`} onClick={() => remove(i)} />}
+          <li key={i} className="slot" data-filled={song ? true : undefined}>
+            {song ? (
+              <button type="button" className="slot-remove" aria-label={`Remover ${song.title} do passo 0${i + 1}`} title={`Remover ${song.title}`} onClick={() => remove(i)}>
+                <Cover key={song.id} className="slot-cover" cover={song.cover} size={200} part={`cover:${i}:${song.id}`} />
+              </button>
+            ) : (
+              <span className="slot-step">{`0${i + 1}`}</span>
+            )}
           </li>
         ))}
       </ol>
-      <div className="ritual-action">
-        <p className="ritual-status" role="status">
-          <span key={status} data-part={`status:${status}`}>
-            {status}
-          </span>
-        </p>
-        <button type="button" className="reveal-button" disabled={!complete} data-awake={complete || undefined} onClick={(event) => onReveal(event.currentTarget)}>
+      {complete ? (
+        <button key="reveal" type="button" className="reveal-button" data-part="status:reveal" onClick={(event) => onReveal(event.currentTarget)}>
           <span className="reveal-label">Revelar aura →</span>
         </button>
-      </div>
+      ) : (
+        <p key="count" className="ritual-count micro" aria-hidden="true">
+          {`${chosen} / ${slots.length}`}
+        </p>
+      )}
     </section>
   );
 }
