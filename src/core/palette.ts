@@ -1,13 +1,14 @@
-/**
- * Paleta da capa: a cor que domina (vira o fundo) e as cores mais vivas e
- * diferentes entre si (viram os tons do DNA). Trabalha direto sobre os pixels.
- */
-
 import { colorDistance, hexToHsl, hslToHex, rgbToHex } from "./color";
+
+export interface Swatch {
+  hex: string;
+  weight: number;
+}
 
 export interface Palette {
   dominant: string;
   colors: string[];
+  swatches: Swatch[];
 }
 
 interface Bucket {
@@ -15,6 +16,28 @@ interface Bucket {
   g: number;
   b: number;
   count: number;
+}
+
+const FALLBACK_DOMINANT = "#2a2540";
+const FALLBACK_COLORS = ["#e8c9a0", "#9fd8ff", "#b06cf2", "#ff8a1f"];
+
+function measureSwatches(list: { hex: string; count: number }[], extracted: string[], generated: string[]): Swatch[] {
+  const counts = new Array<number>(extracted.length).fill(0);
+  let total = 0;
+  for (const { hex, count } of list) {
+    let nearest = 0;
+    let shortest = Infinity;
+    extracted.forEach((candidate, i) => {
+      const distance = colorDistance(hex, candidate);
+      if (distance < shortest) {
+        shortest = distance;
+        nearest = i;
+      }
+    });
+    counts[nearest] += count;
+    total += count;
+  }
+  return [...extracted.map((hex, i) => ({ hex, weight: counts[i] / total })), ...generated.map((hex) => ({ hex, weight: 0 }))];
 }
 
 export function paletteFromPixels(data: ArrayLike<number>, maxColors = 5): Palette {
@@ -35,7 +58,13 @@ export function paletteFromPixels(data: ArrayLike<number>, maxColors = 5): Palet
   const list = [...buckets.values()]
     .map((b) => ({ hex: rgbToHex({ r: b.r / b.count, g: b.g / b.count, b: b.b / b.count }), count: b.count }))
     .sort((a, b) => b.count - a.count);
-  if (!list.length) return { dominant: "#2a2540", colors: ["#e8c9a0", "#9fd8ff", "#b06cf2", "#ff8a1f"] };
+  if (!list.length) {
+    return {
+      dominant: FALLBACK_DOMINANT,
+      colors: [...FALLBACK_COLORS],
+      swatches: [{ hex: FALLBACK_DOMINANT, weight: 1 }, ...FALLBACK_COLORS.map((hex) => ({ hex, weight: 0 }))],
+    };
+  }
 
   const dominant = list[0].hex;
   const scored = list
@@ -49,7 +78,7 @@ export function paletteFromPixels(data: ArrayLike<number>, maxColors = 5): Palet
     if (colors.some((chosen) => colorDistance(chosen, c.hex) < 20)) continue;
     colors.push(c.hex);
   }
-  // Capas de uma cor só: cria vizinhos harmônicos a partir do tom principal.
+  const extracted = [dominant, ...colors];
   const base = hexToHsl(colors[0] ?? dominant);
   for (let i = 1; colors.length < 4; i++) {
     colors.push(
@@ -60,5 +89,5 @@ export function paletteFromPixels(data: ArrayLike<number>, maxColors = 5): Palet
       }),
     );
   }
-  return { dominant, colors };
+  return { dominant, colors, swatches: measureSwatches(list, extracted, colors.slice(extracted.length - 1)) };
 }

@@ -1,8 +1,3 @@
-/**
- * DNA de um álbum: cada faixa vira uma faixa de anéis, da primeira (no centro)
- * à última (na borda). A espessura de cada faixa segue a duração da música.
- */
-
 import type { SoundProfile } from "./analysis";
 import { CORE_RADIUS, atmosphere, formatDuration, profileOf, ringColor, round, seeded, windowOf, type Dna, type Ring } from "./dna";
 import { SCRIABIN, keyName, PITCH_NAMES } from "./harmony";
@@ -11,7 +6,7 @@ import type { Section } from "./lyrics";
 
 export interface AlbumTrack {
   title: string;
-  duration: number; // segundos
+  duration: number;
   sound: SoundProfile | null;
 }
 
@@ -45,7 +40,6 @@ export function buildAlbumDna({ album, tracks, palette }: AlbumInput): Dna {
   const count = Math.round(Math.min(120, Math.max(48, valid.length * 7)));
   const spacing = (1 - CORE_RADIUS) / count;
 
-  // Quantos anéis cada faixa recebe (no mínimo 2), proporcional à duração.
   const share = valid.map((t) => Math.max(2, Math.round((t.duration / total) * count)));
   let excess = share.reduce((a, b) => a + b, 0) - count;
   for (let i = share.length - 1; excess !== 0 && i >= 0; i = (i - 1 + share.length) % share.length) {
@@ -95,11 +89,14 @@ export function buildAlbumDna({ album, tracks, palette }: AlbumInput): Dna {
   const tonics = valid.filter((t) => t.sound).map((t) => t.sound!.key.tonic);
   const bright = valid.filter((t) => t.sound).map((t) => t.sound!.brightness);
   const avgBright = bright.length ? bright.reduce((a, b) => a + b, 0) / bright.length : 0.5;
+  const analyzed = valid.filter((t) => t.sound?.frames.length).length;
   const uniqueKeys = new Set(keys).size;
 
   return {
     song: { id: album.id, title: album.title, artist: album.artist },
     kind: "album",
+    source: analyzed ? "audio" : "seed",
+    audioCoverage: valid.length ? analyzed / valid.length : 0,
     duration: total,
     rings,
     sections,

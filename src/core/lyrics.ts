@@ -1,12 +1,5 @@
-/**
- * Estrutura da música a partir da letra sincronizada (formato LRC).
- *
- * A prévia de 30 segundos mostra como a música soa; a letra com tempos
- * mostra a forma inteira: onde começa, onde volta o refrão, onde só há som.
- */
-
 export interface LyricLine {
-  time: number; // segundos
+  time: number;
   text: string;
 }
 
@@ -16,13 +9,11 @@ export interface Section {
   kind: SectionKind;
   start: number;
   end: number;
-  /** Quantas vezes este trecho aparece na música (refrões > 1). */
   repeats: number;
 }
 
 const TIME_TAG = /\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g;
 
-/** Lê o texto LRC e devolve as linhas em ordem, inclusive as vazias (pausas). */
 export function parseLrc(lrc: string): LyricLine[] {
   const lines: LyricLine[] = [];
   for (const raw of lrc.split(/\r?\n/)) {
@@ -55,40 +46,125 @@ function median(values: number[]): number {
 
 interface Sung {
   time: number;
-  repeated: boolean;
+  text: string;
+  words: number;
+  stanza: number;
+  chorus: number;
+}
+
+interface Span {
+  from: number;
+  to: number;
 }
 
 interface Run {
   start: number;
   end: number;
-  repeated: boolean;
+  chorus: number;
   lines: number;
 }
 
-/**
- * Divide a música em trechos.
- * 1. Pausas longas (ou linhas vazias) separam blocos de voz; os vazios
- *    viram intro, trechos instrumentais e final.
- * 2. Dentro de cada bloco, sequências de linhas que se repetem na música
- *    viram refrão; o resto vira verso (e, perto do fim, ponte).
- */
+const MIN_CHORUS_LINES = 2;
+const MAX_CHORUS_LINES = 8;
+const MIN_CHORUS_WORDS = 6;
+const CHORUS_SIMILARITY = 0.6;
+const OPENING_SHARE = 0.08;
+const OPENING_WEIGHT = 0.3;
+const MAX_JOINED_GAP = 4;
+
+function commonLines(a: string[], b: string[]): number {
+  let previous = new Array<number>(b.length + 1).fill(0);
+  for (const line of a) {
+    const current = [0];
+    for (let j = 0; j < b.length; j++) current.push(line === b[j] ? previous[j] + 1 : Math.max(previous[j + 1], current[j]));
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+function findOccurrences(sung: Sung[], pattern: string[]): Span[] {
+  const known = new Set(pattern);
+  const needed = Math.max(MIN_CHORUS_LINES, Math.ceil(pattern.length * CHORUS_SIMILARITY));
+  const spans: Span[] = [];
+  let i = 0;
+  while (i < sung.length) {
+    if (!known.has(sung[i].text)) {
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end + 1 < sung.length && end + 1 - i < pattern.length && sung[end + 1].stanza === sung[i].stanza) end++;
+    const lines = sung.slice(i, end + 1).map((line) => line.text);
+    if (commonLines(lines, pattern) < needed) {
+      i++;
+      continue;
+    }
+    while (!known.has(sung[end].text)) end--;
+    while (end + 1 < sung.length && sung[end + 1].stanza === sung[i].stanza && known.has(sung[end + 1].text)) end++;
+    const last = spans[spans.length - 1];
+    if (last && last.to === i - 1 && sung[last.to].stanza === sung[i].stanza) last.to = end;
+    else spans.push({ from: i, to: end });
+    i = end + 1;
+  }
+  return spans;
+}
+
+function repeatedFrom(sung: Sung[], first: number, second: number): number {
+  let start = first;
+  let other = second;
+  while (start > 0 && sung[start - 1].text === sung[other - 1].text) {
+    start--;
+    other--;
+  }
+  return start;
+}
+
+function findChoruses(sung: Sung[]): Span[] {
+  const firstSeen = new Map<string, number>();
+  let best: Span[] = [];
+  let bestScore = 0;
+  for (let from = 0; from < sung.length; from++) {
+    const pattern: string[] = [];
+    let words = 0;
+    for (let to = from; to < sung.length && pattern.length < MAX_CHORUS_LINES && sung[to].stanza === sung[from].stanza; to++) {
+      if (sung[to].text === sung[0].text && sung[from].text !== sung[0].text) break;
+      pattern.push(sung[to].text);
+      words += sung[to].words;
+      if (pattern.length < MIN_CHORUS_LINES || words < MIN_CHORUS_WORDS) continue;
+      const key = pattern.join("\n");
+      const first = firstSeen.get(key);
+      if (first === undefined) {
+        firstSeen.set(key, from);
+        continue;
+      }
+      const spans = findOccurrences(sung, pattern);
+      if (spans.length < 2) continue;
+      const origin = Math.min(spans[0].from, repeatedFrom(sung, first, from));
+      const weight = origin < sung.length * OPENING_SHARE ? OPENING_WEIGHT : 1;
+      const score = (spans.length - 1) * words * weight;
+      if (score > bestScore) {
+        best = spans;
+        bestScore = score;
+      }
+    }
+  }
+  return best;
+}
+
 export function sectionsFromLyrics(lines: LyricLine[], duration: number): Section[] {
   const sungLines = lines.filter((l) => l.text.length > 0 && l.time < duration);
   if (sungLines.length < 4 || duration <= 0) return fallbackSections(duration);
 
-  const counts = new Map<string, number>();
-  for (const l of sungLines) {
-    const key = normalize(l.text);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const sung: Sung[] = sungLines.map((l) => ({ time: l.time, repeated: (counts.get(normalize(l.text)) ?? 0) >= 2 }));
+  const sung: Sung[] = sungLines.map((l) => {
+    const text = normalize(l.text);
+    return { time: l.time, text, words: text.split(" ").length, stanza: 0, chorus: 0 };
+  });
 
   const gaps = sung.slice(1).map((l, i) => l.time - sung[i].time);
   const typical = median(gaps);
   const breakGap = Math.max(7, typical * 2.4);
   const silences = lines.filter((l) => l.text.length === 0).map((l) => l.time);
 
-  // 1. Blocos de voz.
   const blocks: { start: number; end: number; lines: Sung[] }[] = [];
   for (let i = 0; i < sung.length; i++) {
     const line = sung[i];
@@ -107,21 +183,26 @@ export function sectionsFromLyrics(lines: LyricLine[], duration: number): Sectio
   const lastLine = lastBlock.lines[lastBlock.lines.length - 1];
   lastBlock.end = Math.min(duration, lastLine.time + Math.max(typical * 1.6, 3));
 
-  // 2. Trechos dentro de cada bloco, pela repetição das linhas.
+  blocks.forEach((block, i) => {
+    for (const line of block.lines) line.stanza = i;
+  });
+  findChoruses(sung).forEach((span, i) => {
+    for (let k = span.from; k <= span.to; k++) sung[k].chorus = i + 1;
+  });
+
   const runs: Run[] = [];
   const timeline: (Run | { gap: true; start: number; end: number })[] = [];
   let cursor = 0;
   for (const block of blocks) {
-    if (block.start - cursor > 4) timeline.push({ gap: true, start: cursor, end: block.start });
+    if (block.start - cursor > MAX_JOINED_GAP) timeline.push({ gap: true, start: cursor, end: block.start });
     else if (timeline.length) timeline[timeline.length - 1].end = block.start;
 
     const local: Run[] = [];
     for (const line of block.lines) {
       const current = local[local.length - 1];
-      if (current && current.repeated === line.repeated) current.lines++;
-      else local.push({ start: line.time, end: line.time, repeated: line.repeated, lines: 1 });
+      if (current && current.chorus === line.chorus) current.lines++;
+      else local.push({ start: line.time, end: line.time, chorus: line.chorus, lines: 1 });
     }
-    // Uma linha solta não forma trecho: junta com a vizinha.
     for (let i = 0; i < local.length; i++) {
       if (local[i].lines === 1 && local.length > 1) {
         const target = i > 0 ? local[i - 1] : local[i + 1];
@@ -139,33 +220,33 @@ export function sectionsFromLyrics(lines: LyricLine[], duration: number): Sectio
     });
     cursor = block.end;
   }
-  if (duration - cursor > 4) timeline.push({ gap: true, start: cursor, end: duration });
+  if (duration - cursor > MAX_JOINED_GAP) timeline.push({ gap: true, start: cursor, end: duration });
   else timeline[timeline.length - 1].end = duration;
 
-  const choruses = runs.filter((r) => r.repeated);
+  const choruses = runs.filter((r) => r.chorus > 0);
   const lastChorus = choruses[choruses.length - 1];
   const sections: Section[] = timeline.map((item, i) => {
     if ("gap" in item) {
       const kind: SectionKind = item.start === 0 ? "intro" : item.end >= duration ? "final" : "instrumental";
       return { kind, start: item.start, end: item.end, repeats: 1 };
     }
-    if (item.repeated) return { kind: "refrão", start: item.start, end: item.end, repeats: choruses.length };
+    if (item.chorus) return { kind: "refrão", start: item.start, end: item.end, repeats: 1 };
     const isBridge =
-      choruses.length >= 2 && lastChorus && item.start < lastChorus.start && item.start > duration * 0.55 && timeline.slice(0, i).some((t) => !("gap" in t) && t.repeated);
+      choruses.length >= 2 && lastChorus && item.start < lastChorus.start && item.start > duration * 0.55 && timeline.slice(0, i).some((t) => !("gap" in t) && t.chorus > 0);
     return { kind: isBridge ? "ponte" : "verso", start: item.start, end: item.end, repeats: 1 };
   });
 
-  // Trechos vizinhos do mesmo tipo viram um só.
   const merged: Section[] = [];
   for (const section of sections) {
     const prev = merged[merged.length - 1];
-    if (prev && prev.kind === section.kind && section.kind !== "refrão") prev.end = section.end;
+    if (prev && prev.kind === section.kind) prev.end = section.end;
     else merged.push({ ...section });
   }
-  return merged.filter((s) => s.end - s.start > 0.5);
+  const kept = merged.filter((s) => s.end - s.start > 0.5);
+  const total = kept.filter((s) => s.kind === "refrão").length;
+  return kept.map((s) => (s.kind === "refrão" ? { ...s, repeats: total } : s));
 }
 
-/** Sem letra (instrumental ou não encontrada): só começo, corpo e fim. */
 export function fallbackSections(duration: number): Section[] {
   const d = Math.max(duration, 30);
   return [

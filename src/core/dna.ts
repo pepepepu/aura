@@ -1,13 +1,3 @@
-/**
- * O DNA da música: transforma som, forma e capa num desenho determinístico.
- *
- * Leitura do desenho:
- * - do centro para fora é o tempo, do primeiro ao último segundo;
- * - a volta de cada anel é a harmonia, no ciclo de quintas;
- * - a espessura é a intensidade; o tremor é a textura e a dinâmica;
- * - as cores vêm do tom (Scriabin), de cada trecho e da capa.
- */
-
 import { contrastRatio, hexToHsl, hslToHex, inkFor, mixHex, pushToContrast, relativeLuminance } from "./color";
 import { FIFTHS, SCRIABIN, keyName } from "./harmony";
 import type { SoundProfile } from "./analysis";
@@ -24,7 +14,7 @@ export interface DnaSong {
 export interface DnaInput {
   song: DnaSong;
   kind?: CodeKind;
-  duration: number; // segundos
+  duration: number;
   sound: SoundProfile | null;
   sections: Section[];
   hasLyrics: boolean;
@@ -33,12 +23,12 @@ export interface DnaInput {
 
 export interface Ring {
   time: number;
-  radius: number; // 0..1
-  width: number; // 0..1, em unidades de raio
+  radius: number;
+  width: number;
   color: string;
-  profile: number[]; // 12 valores, 0..1, no ciclo de quintas
-  wobble: number; // 0..1
-  harmonics: [number, number, number, number]; // frequências e fases do tremor
+  profile: number[];
+  wobble: number;
+  harmonics: [number, number, number, number];
   section: SectionKind;
   boundary: boolean;
   glow: boolean;
@@ -49,11 +39,13 @@ export interface Reading {
   value: string;
 }
 
+export type AnalysisSource = "audio" | "seed";
+
 export interface Dna {
   song: DnaSong;
-  /** Música ou álbum: vai para o código do anel externo e para o link. */
+  source: AnalysisSource;
+  audioCoverage: number;
   kind: CodeKind;
-  /** Nome de cada trecho no tempo (no álbum, as faixas). */
   marks?: { start: number; end: number; label: string }[];
   duration: number;
   rings: Ring[];
@@ -66,19 +58,12 @@ export interface Dna {
 }
 
 export const CORE_RADIUS = 0.13;
-/** Anel do código, fora do desenho (em unidades do raio do DNA). */
 export const CODE_RADIUS = 1.075;
 export const CODE_WIDTH = 0.026;
-/** Raio total ocupado, contando o anel do código. */
 export const OUTER_RADIUS = CODE_RADIUS + CODE_WIDTH;
 
-/**
- * Fundo e cor do texto de uma música, só a partir da capa.
- * Fica pronto antes da análise, para a tela já mudar de clima na transição.
- */
 export function atmosphere(palette: { dominant: string; colors: string[] }): { background: string; ink: string } {
   const hsl = hexToHsl(palette.dominant);
-  // Tira o cinza morto de capas muito lavadas e evita brancos e pretos puros.
   const background = hslToHex({ h: hsl.h, s: Math.min(0.85, hsl.s * 1.1), l: Math.max(0.07, Math.min(0.88, hsl.l)) });
   return { background, ink: inkFor(background, palette.colors) };
 }
@@ -92,7 +77,6 @@ const SECTION_ENERGY: Record<SectionKind, number> = {
   final: 0.7,
 };
 
-/** Gerador pseudoaleatório com semente (mulberry32), para o desenho ser sempre igual. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -112,7 +96,6 @@ export interface WindowFeatures {
   chroma: number[];
 }
 
-/** Média dos quadros da prévia que representam um anel (posição 0..1 dentro da faixa). */
 export function windowOf(frames: SoundProfile["frames"], position: number, count: number, random: () => number): WindowFeatures {
   const out: WindowFeatures = { rms: 0.5, brightness: 0.5, texture: 0.15, flux: 0.3, chroma: new Array(12).fill(1 / 12) };
   if (!frames.length) {
@@ -137,7 +120,6 @@ export function windowOf(frames: SoundProfile["frames"], position: number, count
   return out;
 }
 
-/** Cor de um anel: base da paleta, puxada para o tom e para a nota mais forte. */
 export function ringColor(base: string, keyColor: string, chroma: number[], brightness: number, background: string, minContrast: number): string {
   const dominantPc = chroma.indexOf(Math.max(...chroma));
   let color = mixHex(mixHex(base, keyColor, 0.3), SCRIABIN[dominantPc], 0.15);
@@ -182,7 +164,6 @@ function describeForm(sections: Section[], hasLyrics: boolean, duration: number)
   return `${choruses} ${choruses === 1 ? "refrão" : "refrões"} · ${total}`;
 }
 
-/** Cor de cada tipo de trecho, tirada da paleta da capa. */
 function sectionColor(kind: SectionKind, colors: string[]): string {
   const pick = (i: number) => colors[i % colors.length];
   switch (kind) {
@@ -224,7 +205,6 @@ export function buildDna(input: DnaInput): Dna {
 
     const { rms, brightness, texture, flux, chroma } = windowOf(frames, position, count, random);
 
-    // Intensidade: o som da prévia, moldado pela forma da música inteira.
     const fadeIn = Math.min(1, position / 0.04 + 0.35);
     const fadeOut = Math.min(1, (1 - position) / 0.05 + 0.3);
     const energy = Math.min(1.25, (0.35 + rms * 0.75) * SECTION_ENERGY[section.kind] * fadeIn * fadeOut);
@@ -256,6 +236,8 @@ export function buildDna(input: DnaInput): Dna {
 
   return {
     song,
+    source: frames.length ? "audio" : "seed",
+    audioCoverage: frames.length ? 1 : 0,
     kind: input.kind ?? "song",
     duration,
     rings,
