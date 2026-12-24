@@ -1,21 +1,31 @@
 import { gsap } from "gsap";
-import { HOME_COLORS } from "../core/homeColors";
+import type { AuraTint } from "../core/auraMorph";
+import { HOME_FIELD } from "../core/home";
 
 export interface Atmosphere {
   background: string;
   ink: string;
 }
 
-export const HOME: Atmosphere = { background: HOME_COLORS.surface, ink: HOME_COLORS.ink };
+export const HOME: Atmosphere = { background: HOME_FIELD.surface, ink: HOME_FIELD.ink };
 
 let current: Atmosphere = HOME;
 
-function apply(next: Atmosphere): void {
+function apply(next: Atmosphere, announce = true): void {
   current = next;
   const root = document.documentElement;
   root.style.setProperty("--bg", next.background);
   root.style.setProperty("--ink", next.ink);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next.background);
+  if (announce) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next.background);
+}
+
+export function tintAtmosphere({ surface, ink, inkSoft, hairline, focusRing }: AuraTint, settled: boolean): void {
+  if (inFlight) return;
+  apply({ background: surface, ink }, settled);
+  const root = document.documentElement;
+  root.style.setProperty("--ink-soft", inkSoft);
+  root.style.setProperty("--hairline", hairline);
+  root.style.setProperty("--focus-ring", focusRing);
 }
 
 export function initAtmosphere(): void {

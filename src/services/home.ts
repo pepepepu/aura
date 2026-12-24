@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { encodeRitualIds, RITUAL_SIZE, type AuraField, type CoverSource } from "../core/aura";
-import { HOME_FIELD, homeFieldFor } from "../core/home";
+import { encodeRitualIds, RITUAL_SIZE, type AuraField } from "../core/aura";
+import { HOME_FIELD, homeFieldFor, type SlottedCover } from "../core/home";
 import type { Palette } from "../core/palette";
 import type { Song } from "../core/song";
 import { loadPalette, searchSongs } from "./music";
@@ -62,13 +62,20 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     for (const listener of listeners) listener();
   };
 
-  const currentField = (mode: HomeMode, slots: (Song | null)[]): AuraField => {
-    if (mode === "track") return HOME_FIELD;
-    const covers = slots.flatMap((song): CoverSource[] => {
-      const palette = song && palettes.get(song.id);
-      return song && palette ? [{ id: song.id, palette }] : [];
+  const quiet = new Map<string, AuraField>([["track", HOME_FIELD]]);
+
+  const currentField = ({ mode, slots, query }: Pick<HomeState, "mode" | "slots" | "query">): AuraField => {
+    const ritual = mode === "ritual";
+    const searching = isSearching({ query });
+    const covers = slots.flatMap((song, slot): SlottedCover[] => {
+      const palette = ritual && song ? palettes.get(song.id) : undefined;
+      return song && palette ? [{ id: song.id, palette, slot }] : [];
     });
-    return covers.length ? homeFieldFor(covers) : HOME_FIELD;
+    if (covers.length) return homeFieldFor({ ritual, searching, covers });
+    const key = searching ? `${mode}:busca` : mode;
+    const known = quiet.get(key) ?? homeFieldFor({ ritual, searching, covers });
+    quiet.set(key, known);
+    return known;
   };
 
   const cancelSearch = () => {
@@ -104,11 +111,12 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     },
     setMode(mode: HomeMode) {
       if (mode === state.mode) return;
-      update({ mode, notice: null, field: currentField(mode, state.slots) });
+      update({ mode, notice: null, field: currentField({ ...state, mode }) });
     },
     setQuery(query: string) {
       const changed = query.trim() !== state.query.trim();
-      update({ query, notice: null });
+      const turned = isSearching({ query }) !== isSearching(state);
+      update({ query, notice: null, field: turned ? currentField({ ...state, query }) : state.field });
       if (!changed) return;
       cancelSearch();
       if (!isSearching(state)) {
@@ -138,10 +146,10 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
         return "full";
       }
       const slots = state.slots.map((chosen, i) => (i === index ? song : chosen));
-      update({ slots, notice: null, field: currentField(state.mode, slots) });
+      update({ slots, notice: null, field: currentField({ ...state, slots }) });
       void readPalette(song).then((palette) => {
         palettes.set(song.id, palette);
-        if (state.slots.some((chosen) => chosen?.id === song.id)) update({ field: currentField(state.mode, state.slots) });
+        if (state.slots.some((chosen) => chosen?.id === song.id)) update({ field: currentField(state) });
       });
       return "added";
     },
@@ -151,7 +159,7 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     remove(index: number) {
       if (!state.slots[index]) return;
       const slots = state.slots.map((chosen, i) => (i === index ? null : chosen));
-      update({ slots, notice: null, field: currentField(state.mode, slots) });
+      update({ slots, notice: null, field: currentField({ ...state, slots }) });
     },
   };
 }

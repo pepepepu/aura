@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SoundProfile } from "../analysis";
 import { buildRitualAura, buildTrackAura, encodeRitualIds, parseRitualIds, type Aura, type AuraTrackInput } from "../aura";
-import { contrastRatio, hslToHex, mixHex } from "../color";
+import { hexToOklch, hslToHex } from "../color";
 import { seeded } from "../hash";
 import { paletteFromPixels, type Palette } from "../palette";
-import { ANGEL_NUMBERS, chromaOf } from "../symbols";
+import { worstContrast } from "../ink";
+import { ANGEL_NUMBERS } from "../symbols";
 
 function makeSound(overrides: Partial<SoundProfile> = {}): SoundProfile {
   const bands = overrides.bands ?? { bass: 0.79, mid: 0.76, treble: 0.49 };
@@ -65,16 +66,16 @@ const FIERCE = makeSound({
   key: { tonic: 11, mode: "maior", confidence: 0.8 },
 });
 
-function expectReadable({ field }: Aura) {
-  expect(contrastRatio(field.ink, field.surface)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(field.mutedInk, field.surface)).toBeGreaterThanOrEqual(4.5);
-  expect(contrastRatio(field.control, field.surface)).toBeGreaterThanOrEqual(3);
-  expect(field.scrim).toBeLessThan(1);
-  for (const layer of field.layers) {
-    const backdrop = mixHex(layer.color, field.surface, field.scrim);
-    expect(contrastRatio(field.ink, backdrop)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(field.mutedInk, backdrop)).toBeGreaterThanOrEqual(4.5);
-  }
+const colorsOf = ({ field }: Aura) => [...new Set([...field.layers.map((layer) => layer.color), field.surface])];
+
+function expectReadable(aura: Aura) {
+  const colors = colorsOf(aura);
+  expect(colors.length).toBeGreaterThanOrEqual(3);
+  expect(colors.length).toBeLessThanOrEqual(4);
+  expect(worstContrast(aura.field.ink, colors)).toBeGreaterThanOrEqual(4.5);
+  expect(worstContrast(aura.field.inkSoft, colors)).toBeGreaterThanOrEqual(4.5);
+  expect(worstContrast(aura.field.focusRing, colors)).toBeGreaterThanOrEqual(4.5);
+  expect(worstContrast(aura.field.hairline, colors)).toBeGreaterThanOrEqual(3);
 }
 
 function expectAlive({ field }: Aura) {
@@ -82,7 +83,7 @@ function expectAlive({ field }: Aura) {
   expect(field.layers.length).toBeLessThanOrEqual(5);
   expect(field.layers.reduce((sum, layer) => sum + layer.weight, 0)).toBeCloseTo(1, 6);
   for (const layer of field.layers) {
-    expect(chromaOf(layer.color)).toBeGreaterThan(0.15);
+    expect(hexToOklch(layer.color).c).toBeGreaterThan(0.02);
     for (const value of [layer.x, layer.y, layer.depth, layer.phase]) {
       expect(value).toBeGreaterThanOrEqual(0);
       expect(value).toBeLessThanOrEqual(1);

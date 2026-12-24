@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseRitualIds, type AuraField } from "../src/core/aura";
 import { paintAura, prepareAura } from "../src/core/auraRender";
-import { contrastRatio, mixHex, rgbToHex } from "../src/core/color";
-import { HOME_FIELD, HOME_SCRIM, homeFieldFor } from "../src/core/home";
+import { contrastRatio, rgbToHex } from "../src/core/color";
+import { HOME_FIELD, homeFieldFor } from "../src/core/home";
 import { HOME_COLORS } from "../src/core/homeColors";
 import { paletteFromPixels, type Palette } from "../src/core/palette";
 import type { Song } from "../src/core/song";
@@ -85,7 +85,7 @@ describe("busca", () => {
     expect(markup).toContain('value="tribalistas"');
     expect(markup).toContain("Faixa 14");
     expect(markup).toContain("2 de 3 músicas escolhidas");
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>Ritual de 3/);
+    expect(markup).toMatch(/aria-pressed="true"[^>]*><span>Ritual de 3/);
     expect(search).toHaveBeenCalledTimes(1);
   });
 
@@ -186,12 +186,14 @@ describe("ritual", () => {
 
   it("dá vida ao fundo conforme as capas chegam", async () => {
     store.setMode("ritual");
-    expect(store.getState().field).toBe(HOME_FIELD);
+    const altar = store.getState().field;
+    expect(altar).not.toBe(HOME_FIELD);
     store.add(SONGS[0]);
-    expect(store.getState().field).toBe(HOME_FIELD);
+    expect(store.getState().field).toBe(altar);
     await settle();
     const first = store.getState().field;
-    expect(first).not.toBe(HOME_FIELD);
+    expect(first).not.toBe(altar);
+    expect(first.ink).not.toBe(altar.ink);
     store.add(SONGS[1]);
     await settle();
     expect(store.getState().field.motion.driftSpeed).toBeGreaterThan(first.motion.driftSpeed);
@@ -200,15 +202,29 @@ describe("ritual", () => {
     store.setMode("ritual");
     store.remove(0);
     store.remove(1);
+    expect(store.getState().field).toBe(altar);
+  });
+
+  it("recolhe a luz durante a busca e a devolve ao limpar", () => {
+    store.setQuery("a");
+    expect(store.getState().field).toBe(HOME_FIELD);
+    store.setQuery("aura");
+    const searching = store.getState().field;
+    expect(searching.motion.glow).toBeLessThan(HOME_FIELD.motion.glow);
+    expect(searching.layers.map((layer) => layer.key)).toEqual(HOME_FIELD.layers.map((layer) => layer.key));
+    store.setQuery("aura viva");
+    expect(store.getState().field).toBe(searching);
+    store.setQuery("");
     expect(store.getState().field).toBe(HOME_FIELD);
   });
 
   it("ignora a paleta de uma música já retirada", async () => {
     store.setMode("ritual");
+    const altar = store.getState().field;
     store.add(SONGS[0]);
     store.remove(0);
     await settle();
-    expect(store.getState().field).toBe(HOME_FIELD);
+    expect(store.getState().field).toBe(altar);
   });
 
   it("abre o destino do ritual e trata endereços inválidos", () => {
@@ -223,8 +239,8 @@ describe("ritual", () => {
 
 describe("cores e contraste", () => {
   it("têm uma única fonte", () => {
-    expect(HOME).toEqual({ background: HOME_COLORS.surface, ink: HOME_COLORS.ink });
-    expect(css).not.toMatch(/--(bg|ink):/);
+    expect(HOME).toEqual({ background: HOME_COLORS.surface, ink: HOME_FIELD.ink });
+    expect(css).not.toMatch(/--(bg|ink|ink-soft|hairline|focus-ring):/);
     const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     expect(html).toContain("__HOME_SURFACE__");
     expect(html).not.toMatch(/#[0-9a-f]{6}/i);
@@ -232,21 +248,31 @@ describe("cores e contraste", () => {
     expect(manifest.theme_color).toBe(HOME_COLORS.surface);
   });
 
-  it("mantêm o texto legível sobre o fundo em qualquer combinação de capas", () => {
+  it("mantêm o texto legível direto sobre a aura, com qualquer combinação de capas", () => {
     const covers = [RED, solid(255, 230, 0), solid(255, 255, 255), solid(0, 0, 0), solid(0, 229, 255)].map((palette, i) => ({ id: String(i + 1), palette }));
-    const fields: AuraField[] = [HOME_FIELD, homeFieldFor(covers.slice(0, 1)), homeFieldFor(covers.slice(1, 3)), homeFieldFor(covers.slice(1, 4)), homeFieldFor(covers.slice(2, 5))];
+    const scene = (from: number, to: number) => homeFieldFor({ ritual: true, searching: true, covers: covers.slice(from, to).map((cover, slot) => ({ ...cover, slot })) });
+    const fields: AuraField[] = [HOME_FIELD, scene(0, 0), scene(0, 1), scene(1, 2), scene(1, 3), scene(1, 4), scene(2, 5)];
     const pixels = new Uint8ClampedArray(20 * 40 * 4);
     for (const field of fields) {
-      expect(field.scrim).toBe(HOME_SCRIM);
+      expect(new Set([...field.layers.map((layer) => layer.color), field.surface]).size).toBeLessThanOrEqual(4);
       for (const time of [0, 9, 77]) {
         paintAura(prepareAura(field), { width: 20, height: 40, time }, pixels);
         for (let i = 0; i < pixels.length; i += 4) {
-          const backdrop = mixHex(rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }), HOME_COLORS.surface, HOME_SCRIM);
-          expect(contrastRatio(HOME_COLORS.ink, backdrop)).toBeGreaterThanOrEqual(4.5);
-          expect(contrastRatio(HOME_COLORS.mutedInk, backdrop)).toBeGreaterThanOrEqual(4.5);
+          const point = rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] });
+          expect(contrastRatio(field.ink, point)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(field.inkSoft, point)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(field.hairline, point)).toBeGreaterThanOrEqual(3);
         }
       }
     }
+  });
+
+  it("não usam caixas, vidro, cantos arredondados nem brilhos", () => {
+    const home = css.slice(css.indexOf(".home {"), css.indexOf(".stage {"));
+    expect(home).not.toMatch(/backdrop-filter|box-shadow|drop-shadow|radial-gradient/);
+    expect(home.match(/border-radius: [^;]+/g)).toEqual(["border-radius: 0"]);
+    expect(home).not.toMatch(/#[0-9a-f]{6}/i);
+    for (const name of ["mode-option", "suggestion", "song", "slot-remove", "reveal-button", "home-clear"]) expect(home).toMatch(new RegExp(`\\n\\.${name} \\{[^}]*background: none`));
   });
 });
 
@@ -269,7 +295,7 @@ describe("acessibilidade", () => {
   it("libera o botão principal só com o ritual completo", () => {
     store.setMode("ritual");
     store.add(SONGS[0]);
-    expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>Revelar aura/);
+    expect(render()).toMatch(/<button[^>]*disabled=""[^>]*>.*Revelar aura/);
     store.add(SONGS[1]);
     store.add(SONGS[2]);
     expect(render()).not.toContain("disabled");
@@ -288,19 +314,20 @@ describe("acessibilidade", () => {
 
   it("garante foco visível, áreas de toque e texto sem zoom", () => {
     expect(css).toMatch(/:focus-visible \{\s*outline: 2px solid var\(--ink\)/);
-    expect(css).toMatch(/\.home-form:focus-within \{\s*outline: 2px solid var\(--ink\)/);
+    expect(css).toMatch(/\.home :focus-visible \{\s*outline: 2px solid var\(--focus-ring\)/);
     expect(css).toMatch(/\.home-form input \{[^}]*font-size: max\(16px, 1em\)/);
     for (const name of ["mode-option", "suggestion", "reveal-button", "song"]) {
       const height = Number(new RegExp(`\\n\\.${name} \\{[^}]*min-height: (\\d+)px`).exec(css)?.[1]);
       expect(height).toBeGreaterThanOrEqual(44);
     }
-    expect(css).toMatch(/\.home-clear,\s*\.slot-remove \{[^}]*width: 44px;\s*height: 44px/);
+    expect(css).toMatch(/\.home-clear \{[^}]*width: 44px;\s*height: 44px/);
+    expect(css).toMatch(/\.slot-remove \{[^}]*inset: -2px;\s*min-width: 44px;\s*min-height: 44px/);
     expect(css).toMatch(/\.home-bottom \{[^}]*safe-area-inset-bottom/);
   });
 
   it("respeita movimento reduzido", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.home,\s*\.home \* \{\s*animation: none !important;\s*transition: none !important;/);
+    expect(reduced).toMatch(/\.home,\s*\.home \*,\s*\.home \*::before,\s*\.home \*::after \{\s*animation: none !important;\s*transition: none !important;/);
   });
 
   it("faz a entrada curta só na primeira visita", () => {

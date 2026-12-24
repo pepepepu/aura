@@ -1,39 +1,43 @@
 import { useEffect, useRef } from "react";
 import type { AuraField as AuraFieldModel } from "../core/aura";
-import { createAudioSampler, createAuraRenderer, DEFAULT_DETAIL, scaleSignal, STILL_TIME, type AudioSignal, type AuraRenderer } from "../core/auraRender";
+import { createAuraMorph, type AuraTint } from "../core/auraMorph";
+import { createAudioSampler, createAuraRenderer, DEFAULT_DETAIL, scaleSignal, STILL_TIME, WAVE_SECONDS, type AudioSignal, type AuraWave } from "../core/auraRender";
+
+export interface AuraPulse {
+  x: number;
+  y: number;
+}
 
 interface AuraFieldProps {
   field: AuraFieldModel;
+  pulse?: AuraPulse | null;
   getAudioTime?: () => number | null;
+  onTint?: (tint: AuraTint, settled: boolean) => void;
   className?: string;
-}
-
-interface Scene {
-  field: AuraFieldModel;
-  renderer: AuraRenderer;
-  sample: (time: number | null) => AudioSignal | null;
-  opacity: number;
 }
 
 interface Engine {
   show(field: AuraFieldModel): void;
+  pulse(origin: AuraPulse, force: number): void;
   dispose(): void;
 }
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_PIXELS = 2_400_000;
-const DETAIL_STEPS = [DEFAULT_DETAIL, 16_000, 9_000];
+const DETAIL_STEPS = [DEFAULT_DETAIL, 13_000, 8_000];
 const FRAME_BUDGET_MS = 7;
 const SAMPLE_FRAMES = 45;
 const AUDIO_FADE_SECONDS = 0.7;
-const FIELD_FADE_SECONDS = 1.6;
-const MAX_SCENES = 3;
+const MAX_WAVES = 3;
 
-const createScene = (field: AuraFieldModel, opacity: number): Scene => ({ field, renderer: createAuraRenderer(field), sample: createAudioSampler(field), opacity });
-
-function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, initial: AuraFieldModel, readTime: () => number | null): Engine {
+function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, initial: AuraFieldModel, readTime: () => number | null, tell: (tint: AuraTint, settled: boolean) => void): Engine {
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let scenes = [createScene(initial, 1)];
+  const morph = createAuraMorph(initial);
+  const renderer = createAuraRenderer(morph.aura);
+  let shown = initial;
+  let moving = false;
+  let sample = createAudioSampler(initial);
+  let waves: AuraWave[] = [];
   let frame = 0;
   let previous = 0;
   let time = STILL_TIME;
@@ -45,23 +49,15 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
   let ratio = 1;
 
   const paint = (signal: AudioSignal | null) => {
-    for (const { renderer, opacity } of scenes) {
-      renderer.draw(ctx, {
-        width: canvas.width,
-        height: canvas.height,
-        time,
-        signal,
-        opacity: opacity * opacity * (3 - 2 * opacity),
-        detail: DETAIL_STEPS[level],
-        grainSize: Math.max(1, Math.round(ratio * 0.75)),
-      });
-    }
-  };
-
-  const trim = (keep: number) => {
-    for (const scene of scenes.slice(0, scenes.length - keep)) scene.renderer.dispose();
-    scenes = scenes.slice(-keep);
-    scenes[0].opacity = 1;
+    renderer.draw(ctx, {
+      width: canvas.width,
+      height: canvas.height,
+      time,
+      signal,
+      waves,
+      detail: DETAIL_STEPS[level],
+      grainSize: Math.max(1, Math.round(ratio * 0.8)),
+    });
   };
 
   const tick = (now: number) => {
@@ -69,17 +65,20 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
     const delta = previous ? Math.min(0.1, (now - previous) / 1000) : 0;
     previous = now;
     time += delta;
-    const newest = scenes[scenes.length - 1];
-    for (const scene of scenes) scene.opacity = Math.min(1, scene.opacity + delta / FIELD_FADE_SECONDS);
-    if (newest.opacity === 1 && scenes.length > 1) trim(1);
-    const current = newest.sample(readTime());
+    if (moving) {
+      moving = morph.step(delta, time);
+      tell(morph.tint(), !moving);
+    }
+    for (const wave of waves) wave.age += delta;
+    waves = waves.filter((wave) => wave.age < WAVE_SECONDS);
+    const current = sample(readTime());
     if (current) heard = current;
     presence = Math.max(0, Math.min(1, presence + (current ? delta : -delta) / AUDIO_FADE_SECONDS));
     const start = performance.now();
     paint(scaleSignal(heard, presence));
     spent += performance.now() - start;
     if (++counted === SAMPLE_FRAMES) {
-      if (scenes.length === 1 && spent / counted > FRAME_BUDGET_MS && level < DETAIL_STEPS.length - 1) level++;
+      if (spent / counted > FRAME_BUDGET_MS && level < DETAIL_STEPS.length - 1) level++;
       spent = counted = 0;
     }
   };
@@ -93,8 +92,11 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
     halt();
     if (!canvas.width || !canvas.height) return;
     if (motionQuery.matches) {
+      morph.settle(time);
+      if (moving) tell(morph.tint(), true);
+      moving = false;
       time = STILL_TIME;
-      trim(1);
+      waves = [];
       paint(null);
     } else if (!document.hidden) {
       frame = requestAnimationFrame(tick);
@@ -114,6 +116,11 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
     update();
   };
 
+  const pulse = ({ x, y }: AuraPulse, force: number) => {
+    if (motionQuery.matches || document.hidden) return;
+    waves = [...waves.slice(1 - MAX_WAVES), { x, y, age: 0, force }];
+  };
+
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
@@ -121,10 +128,16 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
   motionQuery.addEventListener("change", update);
 
   return {
+    pulse,
     show(field) {
-      if (scenes[scenes.length - 1].field === field) return;
-      scenes.push(createScene(field, 0));
-      if (scenes.length > MAX_SCENES) trim(MAX_SCENES);
+      if (shown === field) return;
+      sample = createAudioSampler(field);
+      const heardTracks = new Set(shown.layers.filter((layer) => layer.origin === "cover").map((layer) => layer.track));
+      const spark = field.layers.find((layer) => layer.origin === "cover" && !heardTracks.has(layer.track));
+      shown = field;
+      morph.aim(field);
+      moving = true;
+      if (spark) pulse(spark, 1);
       if (motionQuery.matches || document.hidden) update();
     },
     dispose() {
@@ -132,21 +145,26 @@ function createEngine(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, 
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
       motionQuery.removeEventListener("change", update);
-      for (const scene of scenes) scene.renderer.dispose();
+      renderer.dispose();
       canvas.width = canvas.height = 0;
     },
   };
 }
 
-export function AuraField({ field, getAudioTime, className }: AuraFieldProps) {
+export function AuraField({ field, pulse, getAudioTime, onTint, className }: AuraFieldProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
   const fieldRef = useRef(field);
   const audioTimeRef = useRef(getAudioTime);
+  const tintRef = useRef(onTint);
 
   useEffect(() => {
     audioTimeRef.current = getAudioTime;
   }, [getAudioTime]);
+
+  useEffect(() => {
+    tintRef.current = onTint;
+  }, [onTint]);
 
   useEffect(() => {
     fieldRef.current = field;
@@ -154,10 +172,14 @@ export function AuraField({ field, getAudioTime, className }: AuraFieldProps) {
   }, [field]);
 
   useEffect(() => {
+    if (pulse) engineRef.current?.pulse(pulse, 1.3);
+  }, [pulse]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d", { alpha: false });
     if (!canvas || !ctx) return;
-    const engine = createEngine(canvas, ctx, fieldRef.current, () => audioTimeRef.current?.() ?? null);
+    const engine = createEngine(canvas, ctx, fieldRef.current, () => audioTimeRef.current?.() ?? null, (tint, settled) => tintRef.current?.(tint, settled));
     engineRef.current = engine;
     return () => {
       engineRef.current = null;

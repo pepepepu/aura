@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SoundProfile } from "../analysis";
 import { buildRitualAura, buildTrackAura, type AuraField, type AuraTrackInput } from "../aura";
-import { createAudioSampler, createAuraRenderer, detailSize, paintAura, paintGrain, prepareAura, scaleSignal, STILL_TIME, type AudioSignal } from "../auraRender";
-import { contrastRatio, hexToRgb, hslToHex, mixHex, rgbToHex } from "../color";
+import { createAudioSampler, createAuraRenderer, detailSize, paintAura, paintGrain, prepareAura, scaleSignal, STILL_TIME, WAVE_SECONDS, type AudioSignal } from "../auraRender";
+import { contrastRatio, hexToOklch, hexToRgb, hslToHex, rgbToHex } from "../color";
+import { homeFieldFor } from "../home";
 import { seeded } from "../hash";
+import { GRAIN_AGAINST } from "../ink";
 import { paletteFromPixels } from "../palette";
 
 const WIDTH = 26;
@@ -64,8 +66,8 @@ function paint(field: AuraField, time: number, signal: AudioSignal | null = null
 function lowestContrast(field: AuraField, pixels: Uint8ClampedArray): number {
   let lowest = Infinity;
   for (let i = 0; i < pixels.length; i += 4) {
-    const backdrop = mixHex(rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }), field.surface, field.scrim);
-    lowest = Math.min(lowest, contrastRatio(field.ink, backdrop), contrastRatio(field.mutedInk, backdrop));
+    const point = rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] });
+    lowest = Math.min(lowest, contrastRatio(field.ink, point), contrastRatio(field.inkSoft, point));
   }
   return lowest;
 }
@@ -95,23 +97,42 @@ describe("contraste do campo", () => {
     }
   });
 
-  it("não estoura para branco nem perde a cor", () => {
-    const { field } = buildTrackAura(makeInput("2", COVERS.escura));
-    const pixels = paint(field, 20, LOUD);
-    let colorful = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      expect(Math.min(pixels[i], pixels[i + 1], pixels[i + 2])).toBeLessThan(235);
-      if (Math.max(pixels[i], pixels[i + 1], pixels[i + 2]) - Math.min(pixels[i], pixels[i + 1], pixels[i + 2]) > 25) colorful++;
+  it("mantém cor em toda a tela, sem branco nem preto chapados", () => {
+    for (const palette of [COVERS.escura, COVERS.saturada, COVERS.clara]) {
+      const pixels = paint(buildTrackAura(makeInput("2", palette)).field, 20, LOUD);
+      for (let i = 0; i < pixels.length; i += 4) {
+        const { l, c } = hexToOklch(rgbToHex({ r: pixels[i], g: pixels[i + 1], b: pixels[i + 2] }));
+        expect(l).toBeGreaterThan(0.1);
+        expect(l).toBeLessThan(0.97);
+        expect(c).toBeGreaterThan(0.015);
+      }
     }
-    expect(colorful / (WIDTH * HEIGHT)).toBeGreaterThan(0.3);
   });
 
-  it("usa grão que só se afasta do texto", () => {
-    const tile = new Uint8ClampedArray(64 * 4);
-    paintGrain(tile, true);
-    expect(tile.filter((_, i) => i % 4 !== 3).every((value) => value === 0)).toBe(true);
-    paintGrain(tile, false);
-    expect(tile.filter((_, i) => i % 4 !== 3).every((value) => value === 255)).toBe(true);
+  it("concentra o grão no lado que não disputa com o texto", () => {
+    for (const radiant of [false, true]) {
+      const tile = new Uint8ClampedArray(64 * 64 * 4);
+      paintGrain(tile, 64, radiant);
+      const strongest = [0, 0];
+      for (let i = 0; i < tile.length; i += 4) strongest[tile[i] === 255 ? 1 : 0] = Math.max(strongest[tile[i] === 255 ? 1 : 0], tile[i + 3]);
+      expect(strongest[radiant ? 1 : 0]).toBeGreaterThan(180);
+      expect((strongest[radiant ? 0 : 1] / 255) * 0.25).toBeLessThan(GRAIN_AGAINST);
+    }
+  });
+});
+
+describe("onda de luz", () => {
+  it("nasce no ponto escolhido e volta ao repouso", () => {
+    const field = homeFieldFor({ ritual: true, searching: false, covers: [] });
+    const draw = (age: number) => {
+      const pixels = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
+      paintAura(prepareAura(field), { width: WIDTH, height: HEIGHT, time: 4, waves: [{ x: 0.5, y: 0.5, age, force: 1 }] }, pixels);
+      return pixels;
+    };
+    const still = paint(field, 4);
+    expect(meanDifference(still, draw(0.3))).toBeGreaterThan(0.6);
+    expect(draw(WAVE_SECONDS)).toEqual(still);
+    expect(lowestContrast(field, draw(0.3))).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -229,7 +250,7 @@ describe("desenho em canvas", () => {
     const log: string[] = [];
     const created: HTMLCanvasElement[] = [];
     const { field } = buildRitualAura([makeInput("11"), makeInput("12", COVERS.clara), makeInput("13", COVERS.saturada, null)]);
-    const renderer = createAuraRenderer(field, () => {
+    const renderer = createAuraRenderer(prepareAura(field), () => {
       const canvas = fakeCanvas(log);
       created.push(canvas);
       return canvas;
@@ -239,7 +260,7 @@ describe("desenho em canvas", () => {
     renderer.draw(target, { width: 390, height: 844, time: 2, detail: 2_000 });
     expect(target.globalCompositeOperation).toBe("source-over");
     expect(log.filter((entry) => entry === "draw:0,0,390,844")).toHaveLength(2);
-    expect(created).toHaveLength(2);
+    expect(created.length).toBeLessThanOrEqual(3);
     expect(log.filter((entry) => entry === "save").length).toBe(log.filter((entry) => entry === "restore").length);
     renderer.draw(target, { width: 0, height: 844, time: 2 });
     expect(log.filter((entry) => entry.startsWith("draw")).length).toBe(2);
