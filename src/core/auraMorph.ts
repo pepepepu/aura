@@ -12,7 +12,7 @@ const CROSSING = { start: 0.3, end: 0.7, least: 0.05 };
 const MOTION = ["breathRate", "driftSpeed", "turbulence", "glow", "grain"] as const;
 const TINTS = ["ink", "inkSoft", "hairline", "focusRing", "shade", "glow"] as const;
 const TEXT_TINTS = 4;
-const SHAPE = ["strength", "depth", "radius", "x", "y"] as const;
+const SHAPE = ["strength", "depth", "radius", "sway", "x", "y"] as const;
 
 interface Spring {
   value: number;

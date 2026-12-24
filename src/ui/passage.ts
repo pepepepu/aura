@@ -42,6 +42,10 @@ export function unfold(root: HTMLElement): () => void {
   const nodes = [...root.querySelectorAll<HTMLElement>("[data-emerge]")];
   if (reducedMotion() || !nodes.length) return () => undefined;
   nodes.forEach((node, i) => {
+    if (node.dataset.emerge === "trace") {
+      gsap.fromTo(node, { opacity: 0, willChange: "opacity" }, { opacity: 1, duration: 1.4, delay: 0.25, ease: "sine.inOut", clearProps: TEMPORARY });
+      return;
+    }
     const first = node.dataset.emerge === "first";
     gsap.fromTo(
       node,

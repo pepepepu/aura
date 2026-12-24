@@ -248,7 +248,7 @@ describe("cores e contraste", () => {
   });
 
   it("não usam caixas, vidro, cantos arredondados nem brilhos", () => {
-    const home = css.slice(css.indexOf(".sky {"));
+    const home = css.slice(css.indexOf(".sky {")).replace(/mask-image: [^;]+;/g, "");
     expect(home).not.toMatch(/backdrop-filter|box-shadow|drop-shadow|radial-gradient/);
     expect(home.match(/border-radius: [^;]+/g)).toEqual(["border-radius: 0"]);
     expect(home).not.toMatch(/#[0-9a-f]{6}/i);

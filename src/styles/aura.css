@@ -113,6 +113,7 @@ img {
 
 .sky {
   isolation: isolate;
+  --halation: 0 0 0.007em var(--ink), 0 0 0.026em color-mix(in oklab, var(--ink) 34%, transparent), 0 0.01em 0.11em color-mix(in oklab, var(--shade) 24%, transparent);
 }
 
 .sky-field {
@@ -126,13 +127,29 @@ img {
   inset: 0;
   z-index: 9;
   pointer-events: none;
-  opacity: 0.055;
-  background-size: 192px;
+  opacity: 0.085;
+  background-size: 224px;
 }
 
 .page :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.micro {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.star {
+  display: block;
+  flex: none;
+  width: 11px;
+  height: 11px;
 }
 
 .page main:focus {
@@ -265,7 +282,7 @@ img {
   line-height: 0.85;
   letter-spacing: -0.045em;
   font-size: clamp(120px, min(46vw, 33vh), 300px);
-  text-shadow: 0 0 0.012em var(--ink), 0 0 0.03em color-mix(in oklab, var(--ink) 40%, transparent);
+  text-shadow: var(--halation);
 }
 
 .home-mark span {
@@ -273,12 +290,25 @@ img {
   padding-right: 0.045em;
 }
 
+.home-seal {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(232px, 62vw);
+  margin-top: 22px;
+}
+
+.home-seal::before,
+.home-seal::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+
 .home-line {
-  margin-top: 18px;
-  font-style: italic;
-  line-height: 1.2;
-  font-size: clamp(21px, 2.9vh, 28px);
-  color: var(--ink-soft);
+  margin-top: 14px;
+  padding-left: 0.24em;
 }
 
 .home[data-view="results"] .home-top {
@@ -857,8 +887,12 @@ img {
     min-height: 50px;
   }
 
-  .home-line {
+  .home-seal {
     margin-top: 10px;
+  }
+
+  .home-line {
+    margin-top: 8px;
   }
 
   .home-results {
@@ -891,7 +925,7 @@ img {
     font-size: 54px;
   }
 
-  .home[data-view="welcome"][data-mode="ritual"] :is(.home-line, .home-foot) {
+  .home[data-view="welcome"][data-mode="ritual"] :is(.home-line, .home-seal, .home-foot) {
     display: none;
   }
 }
@@ -960,7 +994,7 @@ img {
   container-type: size;
   display: grid;
   place-items: center;
-  overflow: hidden;
+  overflow: visible clip;
   text-align: center;
 }
 
@@ -971,20 +1005,116 @@ img {
   justify-items: center;
 }
 
+.omen {
+  --size: min(62cqw, 47cqh, 440px);
+  --gap: clamp(12px, 9cqh, 74px);
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+}
+
+.omen[data-digits="4"] {
+  --size: min(48cqw, 44cqh, 400px);
+}
+
+.omen-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: min(100%, 470px);
+  white-space: nowrap;
+}
+
+.omen-head span:last-child {
+  margin-right: -0.24em;
+}
+
+.omen-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--hairline);
+}
+
+.omen-figure {
+  position: relative;
+  margin-top: var(--gap);
+}
+
+.engraving {
+  --rise: calc(var(--size) * 0.41 + var(--gap));
+  --veil: calc(50% + var(--size) * 0.41);
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  height: calc(var(--rise) * 2.94);
+  aspect-ratio: 2;
+  translate: -50% -50%;
+  pointer-events: none;
+  color: var(--ink);
+  -webkit-mask-image: linear-gradient(transparent calc(50% - var(--rise)), #000 calc(50% - var(--rise) + 18px)), radial-gradient(min(56cqw, 420px) 46cqh at 50% calc(var(--veil) + 22cqh), transparent 74%, #000);
+  mask-image: linear-gradient(transparent calc(50% - var(--rise)), #000 calc(50% - var(--rise) + 18px)), radial-gradient(min(56cqw, 420px) 46cqh at 50% calc(var(--veil) + 22cqh), transparent 74%, #000);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.engraving-lines {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.42;
+  animation: engraving-breathe 20s steps(200) infinite alternate paused;
+}
+
+.engraving-lines[data-playing] {
+  animation-play-state: running;
+}
+
+.engraving-lines :is(circle, ellipse, path) {
+  vector-effect: non-scaling-stroke;
+}
+
+.engraving-lines .engraving-star {
+  fill: currentcolor;
+  stroke: none;
+}
+
+@keyframes engraving-breathe {
+  to {
+    transform: rotate(2.4deg) scale(1.025);
+  }
+}
+
+.omen-seal {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin-top: clamp(8px, 2.6cqh, 20px);
+}
+
+.omen-seal::before,
+.omen-seal::after {
+  content: "";
+  width: 1px;
+  height: clamp(6px, 2cqh, 16px);
+  background: var(--ink-soft);
+}
+
+.omen-margin {
+  display: none;
+}
+
 .omen-number {
-  font-size: min(66cqw, 58cqh, 520px);
+  font-size: var(--size);
   line-height: 0.76;
   letter-spacing: -0.055em;
   padding: 0.03em 0.055em 0.04em 0;
-  text-shadow: 0 0 0.006em var(--ink), 0 0 0.014em color-mix(in oklab, var(--ink) 36%, transparent);
-}
-
-.omen-number[data-digits="4"] {
-  font-size: min(50cqw, 54cqh, 460px);
+  text-shadow: var(--halation);
 }
 
 .omen-title {
-  margin-top: clamp(12px, 4.4cqh, 34px);
+  margin-top: clamp(6px, 1.8cqh, 14px);
   font-weight: 400;
   letter-spacing: -0.02em;
   line-height: 1;
@@ -994,7 +1124,7 @@ img {
 
 .omen-text {
   max-width: 27em;
-  margin-top: clamp(8px, 2.8cqh, 20px);
+  margin-top: clamp(8px, 2.2cqh, 16px);
   font-style: italic;
   font-size: clamp(18px, min(5.8cqw, 4.6cqh), 26px);
   line-height: 1.3;
@@ -1135,7 +1265,42 @@ img {
   }
 }
 
+@media (min-width: 1000px) and (min-height: 560px) {
+  .omen-margin {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100cqw;
+    display: flex;
+    justify-content: space-between;
+    translate: -50% -50%;
+  }
+
+  .omen-margin span {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .omen-margin span:first-child::after,
+  .omen-margin span:last-child::before {
+    content: "";
+    width: clamp(32px, 7vw, 110px);
+    height: 1px;
+    background: var(--hairline);
+  }
+}
+
 @media (max-width: 420px) {
+  .micro {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+  }
+
+  .omen-head {
+    gap: 12px;
+  }
+
   .top-actions {
     gap: 20px;
   }
@@ -1154,12 +1319,22 @@ img {
 }
 
 @media (max-height: 700px) and (max-width: 640px) {
-  .omen-number {
-    font-size: min(60cqw, 48cqh);
+  .omen {
+    --size: min(56cqw, 33cqh);
+    --gap: clamp(8px, 3.4cqh, 20px);
   }
 
-  .omen-number[data-digits="4"] {
-    font-size: min(50cqw, 46cqh);
+  .omen[data-digits="4"] {
+    --size: min(46cqw, 32cqh);
+  }
+
+  .engraving {
+    height: 104cqw;
+  }
+
+  .omen-seal {
+    gap: 4px;
+    margin-top: 6px;
   }
 }
 
@@ -1176,9 +1351,18 @@ img {
 @media (max-height: 500px) {
   .stage {
     align-items: safe center;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
+  }
+
+  .omen {
+    --size: min(48cqw, 36cqh);
+  }
+
+  .omen-seal {
+    display: none;
   }
 }
 

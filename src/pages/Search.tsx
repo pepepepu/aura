@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { Song } from "../core/song";
 import { homeStore, isSearching, ritualPath, SLOT_NAMES, useHome, type HomeStore } from "../services/home";
 import { createHomeMotion, type HomeMotion } from "../ui/homeMotion";
+import { Star } from "../ui/Engraving";
 import { IconClose, IconSearch } from "../ui/Icons";
 import { ModeSwitch } from "../ui/ModeSwitch";
 import { RitualTray } from "../ui/RitualTray";
@@ -92,7 +93,12 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
             <span data-move="mark">aura</span>
           </h1>
           {!searching && (
-            <p key={mode} className="home-line" data-part={`line:${mode}`}>
+            <span className="home-seal" data-part="seal" aria-hidden="true">
+              <Star className="star" />
+            </span>
+          )}
+          {!searching && (
+            <p key={mode} className="home-line micro" data-part={`line:${mode}`}>
               {ritual ? "três músicas, uma só aura" : "a música, por dentro"}
             </p>
           )}

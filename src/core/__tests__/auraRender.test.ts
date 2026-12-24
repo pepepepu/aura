@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SoundProfile } from "../analysis";
 import { buildRitualAura, buildTrackAura, type AuraField, type AuraTrackInput } from "../aura";
-import { createAudioSampler, createAuraRenderer, detailSize, paintAura, paintGrain, prepareAura, scaleSignal, STILL_TIME, WAVE_SECONDS, type AudioSignal } from "../auraRender";
+import { createAudioSampler, createAuraRenderer, detailSize, GRAIN_PEAK, paintAura, paintGrain, prepareAura, scaleSignal, STILL_TIME, WAVE_SECONDS, type AudioSignal } from "../auraRender";
 import { contrastRatio, hexToOklch, hexToRgb, hslToHex, rgbToHex } from "../color";
 import { homeFieldFor } from "../home";
 import { seeded } from "../hash";
@@ -116,7 +116,27 @@ describe("contraste do campo", () => {
       const strongest = [0, 0];
       for (let i = 0; i < tile.length; i += 4) strongest[tile[i] === 255 ? 1 : 0] = Math.max(strongest[tile[i] === 255 ? 1 : 0], tile[i + 3]);
       expect(strongest[radiant ? 1 : 0]).toBeGreaterThan(180);
-      expect((strongest[radiant ? 0 : 1] / 255) * 0.25).toBeLessThan(GRAIN_AGAINST);
+      expect((strongest[radiant ? 0 : 1] / 255) * GRAIN_PEAK).toBeLessThan(GRAIN_AGAINST);
+    }
+  });
+});
+
+describe("núcleo da aura", () => {
+  it("irradia atrás da leitura e escurece nas bordas, em pé ou deitado", () => {
+    for (const palette of Object.values(COVERS)) {
+      const { field } = buildTrackAura(makeInput("5", palette));
+      for (const [width, height] of [[26, 48], [64, 40]]) {
+        for (const time of [0, STILL_TIME, 60, 900]) {
+          const pixels = paint(field, time, null, width, height);
+          const light = (x: number, y: number) => {
+            const at = (Math.floor(y * (height - 1)) * width + Math.floor(x * (width - 1))) * 4;
+            return hexToOklch(rgbToHex({ r: pixels[at], g: pixels[at + 1], b: pixels[at + 2] })).l;
+          };
+          const center = Math.max(light(0.5, 0.35), light(0.4, 0.42), light(0.6, 0.42), light(0.5, 0.48));
+          const edge = (light(0, 0) + light(1, 0) + light(0, 1) + light(1, 1)) / 4;
+          expect(center - edge).toBeGreaterThan(field.polarity === "deep" ? 0.15 : 0.04);
+        }
+      }
     }
   });
 });

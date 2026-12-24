@@ -1,6 +1,6 @@
 import type { SoundProfile } from "./analysis";
 import { harmonize, polarityOf, type ColorSource, type Polarity } from "./chroma";
-import { colorDistance, hexToOklch, oklchToHex } from "./color";
+import { colorDistance, hexToOklch, oklchToHex, relativeLuminance } from "./color";
 import { SCRIABIN } from "./harmony";
 import { hashString, seeded } from "./hash";
 import { tintFor, type Tint } from "./ink";
@@ -18,8 +18,11 @@ export interface AuraTrackInput {
   palette: Palette;
 }
 
+export type AuraRole = "core" | "halo" | "veil";
+
 export interface AuraLayer {
   key: string;
+  role: AuraRole;
   color: string;
   weight: number;
   depth: number;
@@ -93,6 +96,11 @@ const ECHO_WEIGHT = 0.45;
 const CALM_BREATH = 0.08;
 const BEATS_PER_BREATH = 8;
 const DEFAULT_FRAME_RATE = 20;
+const STAGING: Record<AuraRole, { reach: number; radius: number; lift: number }> = {
+  core: { reach: 0.03, radius: 0.4, lift: 0.08 },
+  halo: { reach: 0.13, radius: 0.62, lift: 0.05 },
+  veil: { reach: 0.4, radius: 0.6, lift: 0 },
+};
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value));
@@ -171,29 +179,43 @@ function blendLights(tones: Tone[], palettes: readonly Palette[]): { lights: Aur
   return { lights, tokens: { polarity, surface, ...tintFor([...colors, surface]) } };
 }
 
+export function rolesOf(colors: readonly string[]): AuraRole[] {
+  const order = [...colors.keys()].sort((a, b) => relativeLuminance(colors[b]) - relativeLuminance(colors[a]) || a - b);
+  return colors.map((_, i) => (["core", "halo"] as const)[order.indexOf(i)] ?? "veil");
+}
+
 function placeLayers(tones: AuraLight[], seed: number, motion: AuraMotion): AuraLayer[] {
   const random = seeded(hashString(`field:${seed}`));
   const turn = random() * Math.PI * 2;
   const total = tones.reduce((sum, tone) => sum + tone.weight, 0);
   const heaviest = Math.max(...tones.map((tone) => tone.weight));
+  const roles = rolesOf(tones.map((tone) => tone.color));
   return tones.map((tone, i) => {
+    const role = roles[i];
+    const { reach, radius, lift } = STAGING[role];
     const angle = turn + i * GOLDEN_ANGLE;
-    const reach = 0.1 + 0.26 * Math.sqrt(i / Math.max(1, tones.length - 1));
     const presence = tone.weight / heaviest;
     return {
       key: `luz:${i}`,
+      role,
       color: tone.color,
       weight: tone.weight / total,
       depth: round(1 - presence),
-      radius: round(0.46 + 0.26 * Math.sqrt(presence)),
-      x: round(clamp(0.5 + Math.cos(angle) * reach + (random() - 0.5) * 0.08)),
-      y: round(clamp(0.5 + Math.sin(angle) * reach + (random() - 0.5) * 0.08)),
+      radius: round(radius * (0.9 + 0.1 * Math.sqrt(presence))),
+      x: round(clamp(0.5 + Math.cos(angle) * reach + (random() - 0.5) * 0.04)),
+      y: round(clamp(0.5 - lift + Math.sin(angle) * reach + (random() - 0.5) * 0.04)),
       phase: round(random()),
       rhythm: round((0.7 + random() * 0.6) * (0.6 + motion.driftSpeed * 0.8)),
       track: tone.track,
       origin: tone.origin,
     };
   });
+}
+
+export function echoOf(lights: readonly AuraLight[]): AuraLight {
+  const roles = rolesOf(lights.map((light) => light.color));
+  const source = lights[Math.max(0, roles.indexOf("veil"))];
+  return { ...source, weight: source.weight * ECHO_WEIGHT, origin: "derived" };
 }
 
 export interface CoverSource {
@@ -256,7 +278,7 @@ export function buildTrackAura(input: AuraTrackInput): Aura {
   const essence = essenceOf(input.sound, input.palette, track.duration, seed);
   const motion = motionOf(essence);
   const { lights, tokens } = blendLights(tonesOf(input.palette, essence, 0), [input.palette]);
-  const layers = placeLayers([...lights, { ...lights[0], weight: lights[0].weight * ECHO_WEIGHT, origin: "derived" }], seed, motion);
+  const layers = placeLayers([...lights, echoOf(lights)], seed, motion);
   return {
     kind: "track",
     id: input.song.id,

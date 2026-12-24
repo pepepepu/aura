@@ -30,6 +30,7 @@ export interface PreparedLayer {
   strength: number;
   depth: number;
   radius: number;
+  sway: number;
   x: number;
   y: number;
   phase: number;
@@ -59,6 +60,9 @@ const TAU = Math.PI * 2;
 export const GRAIN_TILE = 256;
 const GRAIN_REVERSE = 0.1;
 const GRAIN_FPS = 12;
+const GRAIN_CLUMP = 3;
+export const GRAIN_PEAK = 0.36;
+const PRESENCE = { core: { strength: 0.3, sway: 0.3 }, halo: { strength: 0.02, sway: 0.6 }, veil: { strength: -0.12, sway: 1 } };
 const ENCODE_STEPS = 8192;
 export const WAVE_SECONDS = 1.1;
 
@@ -81,7 +85,8 @@ export function prepareLayer(layer: AuraLayer, index = 0): PreparedLayer {
   return {
     key: layer.key,
     color: hexToOklab(layer.color),
-    strength: 0.75 + 0.6 * Math.sqrt(layer.weight),
+    strength: 0.95 + 0.25 * Math.sqrt(layer.weight) + PRESENCE[layer.role].strength,
+    sway: PRESENCE[layer.role].sway,
     depth: layer.depth,
     radius: layer.radius,
     x: layer.x,
@@ -160,11 +165,11 @@ export function paintAura(aura: PreparedAura, { width, height, time, signal, wav
     const near = 1 - layer.depth;
     const angle = layer.phase + drift * layer.rhythm;
     const turn = layer.phase * 1.7 + drift * 0.6 * layer.spin;
-    const stretch = 1 + 0.26 * Math.sin(angle * 0.8 + layer.skew);
-    const size = Math.max(0.02, layer.radius) * 0.74 * (1 + 0.08 * breath * (0.6 + 0.4 * near) + 0.17 * audio.bass * (0.4 + 0.6 * near) + 0.05 * audio.rms);
+    const stretch = 1 + 0.26 * layer.sway * Math.sin(angle * 0.8 + layer.skew);
+    const size = Math.max(0.02, layer.radius) * 0.74 * (1 + 0.05 * breath * (2.2 - layer.sway) + 0.17 * audio.bass * (0.4 + 0.6 * near) + 0.05 * audio.rms);
     return {
-      cx: (0.5 + (layer.x - 0.5) * 1.1) * spanX + sway * Math.sin(angle + layer.phase) * spanX,
-      cy: (0.5 + (layer.y - 0.5) * 1.1) * spanY + sway * Math.cos(angle * 0.83 + layer.phase * 2) * spanY,
+      cx: (0.5 + (layer.x - 0.5) * 1.1) * spanX + sway * layer.sway * Math.sin(angle + layer.phase) * spanX,
+      cy: (0.5 + (layer.y - 0.5) * 1.1) * spanY + sway * layer.sway * Math.cos(angle * 0.83 + layer.phase * 2) * spanY,
       ax: (Math.cos(turn) * stretch) / size,
       ay: (Math.sin(turn) * stretch) / size,
       bx: -Math.sin(turn) / stretch / size,
@@ -207,12 +212,14 @@ export function paintAura(aura: PreparedAura, { width, height, time, signal, wav
       let wx = u;
       let wy = v;
       let flare = 0;
+      let cloud = 0;
       for (let k = 0; k < 3; k++) {
         const table = columns[k];
         const row = rows[k];
         const s = table[x * 2];
         const c = table[x * 2 + 1];
         const amount = waves[k].amount;
+        if (k === 1) cloud = 0.035 * (1 + s * row[1] + c * row[0]);
         wx += amount * (s * row[1] + c * row[0]);
         wy += amount * (c * row[1] - s * row[0]);
       }
@@ -228,7 +235,7 @@ export function paintAura(aura: PreparedAura, { width, height, time, signal, wav
         flare += crest;
       }
       const edge = ((x + 0.5) / width - 0.5) ** 2 + ((y + 0.5) / height - 0.5) ** 2;
-      let total = 0.045 + 0.75 * edge * edge * 3;
+      let total = 0.03 + 4.2 * edge * edge + cloud;
       let l = sl * total;
       let a = sa * total;
       let b = sb * total;
@@ -274,12 +281,24 @@ export function detailSize(width: number, height: number, detail = DEFAULT_DETAI
 export function paintGrain(out: Uint8ClampedArray, size: number, radiant: boolean): void {
   const random = seeded(radiant ? 9_113 : 4_711);
   const raw = Float32Array.from({ length: size * size }, () => random() + random() - 1);
+  const cells = Math.ceil(size / GRAIN_CLUMP);
+  const clumps = Float32Array.from({ length: cells * cells }, () => random() * 2 - 1);
+  const clumpAt = (x: number, y: number) => clumps[(y % cells) * cells + (x % cells)];
   for (let y = 0; y < size; y++) {
+    const v = (y * cells) / size;
+    const row = Math.floor(v);
+    const down = smooth(v - row);
     for (let x = 0; x < size; x++) {
       const at = y * size + x;
       const right = y * size + ((x + 1) % size);
       const below = ((y + 1) % size) * size + x;
-      const value = raw[at] * 0.68 + raw[right] * 0.24 + raw[below] * 0.24;
+      const u = (x * cells) / size;
+      const column = Math.floor(u);
+      const across = smooth(u - column);
+      const upper = clumpAt(column, row) * (1 - across) + clumpAt(column + 1, row) * across;
+      const lower = clumpAt(column, row + 1) * (1 - across) + clumpAt(column + 1, row + 1) * across;
+      const clump = upper * (1 - down) + lower * down;
+      const value = raw[at] * 0.62 + raw[right] * 0.26 + raw[below] * 0.26 + clump * 0.24;
       const favored = radiant ? value > 0 : value < 0;
       const strength = Math.min(1, Math.abs(value) * 1.35) * (favored ? 1 : GRAIN_REVERSE);
       out[at * 4] = out[at * 4 + 1] = out[at * 4 + 2] = value > 0 ? 255 : 0;
@@ -334,7 +353,7 @@ export function createAuraRenderer(aura: PreparedAura, createCanvas: () => HTMLC
       ctx.imageSmoothingQuality = "medium";
       ctx.drawImage(target.canvas, 0, 0, width, height);
 
-      const strength = 0.13 + 0.12 * clamp(aura.motion.grain);
+      const strength = GRAIN_PEAK * (0.62 + 0.38 * clamp(aura.motion.grain));
       const random = seeded(Math.floor(finite(time) * GRAIN_FPS) + 1);
       const dx = Math.floor(random() * GRAIN_TILE);
       const dy = Math.floor(random() * GRAIN_TILE);

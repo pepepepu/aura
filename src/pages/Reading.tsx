@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Aura } from "../core/aura";
+import { plateOf } from "../core/plate";
 import type { Song } from "../core/song";
 import { auraSession, readTarget, useAura, type AuraSession, type AuraState } from "../services/aura";
 import { preview, type PreviewPlayer } from "../services/preview";
 import { CopyLink } from "../ui/CopyLink";
+import { Engraving, Star } from "../ui/Engraving";
 import { dissolve, unfold } from "../ui/passage";
 import { TopBar } from "../ui/TopBar";
 import { TrackList } from "../ui/TrackList";
@@ -46,13 +48,29 @@ function Waiting({ found, ritual }: { found: boolean; ritual: boolean }) {
   );
 }
 
-function Revealed({ aura }: { aura: Aura }) {
+function Revealed({ aura, playing }: { aura: Aura; playing: boolean }) {
+  const plate = useMemo(() => plateOf(aura), [aura]);
   const { number, archetype, reading } = aura.symbols;
   return (
-    <article className="omen">
-      <p className="omen-number" data-digits={number.length} data-emerge="first">
-        {number}
+    <article className="omen" data-digits={number.length}>
+      <p className="omen-head micro" data-emerge="">
+        <span>{plate.heading}</span>
+        <span className="omen-rule" aria-hidden="true" />
+        <span>{plate.field}</span>
       </p>
+      <div className="omen-figure">
+        <Engraving plate={plate} playing={playing} />
+        <p className="omen-number" data-emerge="first">
+          {number}
+        </p>
+        <p className="omen-margin micro" data-emerge="trace" aria-hidden="true">
+          <span>Lâmina</span>
+          <span>{plate.numeral}</span>
+        </p>
+      </div>
+      <span className="omen-seal" data-emerge="" aria-hidden="true">
+        <Star className="star" />
+      </span>
       <h1 className="omen-title" data-emerge="">
         {archetype}
       </h1>
@@ -128,7 +146,7 @@ export function Reading({ session = auraSession, player = preview }: ReadingProp
         {failed ? (
           <Failure state={state} ritual={ritual} onRetry={session.retry} />
         ) : open && aura ? (
-          <Revealed aura={aura} />
+          <Revealed aura={aura} playing={playing} />
         ) : (
           <div ref={waitingRef} className="waiting">
             <Waiting found={songs.length > 0} ritual={ritual} />

@@ -1,4 +1,4 @@
-import { coverLights, type AuraField, type AuraLayer, type AuraLight, type AuraTokens, type CoverSource } from "./aura";
+import { coverLights, echoOf, rolesOf, type AuraField, type AuraLayer, type AuraLight, type AuraTokens, type CoverSource } from "./aura";
 import { HOME_COLORS } from "./homeColors";
 import { tintFor } from "./ink";
 
@@ -22,35 +22,46 @@ const HOME_TOKENS: AuraTokens = {
   ...tintFor([...HOME_COLORS.lights, HOME_COLORS.surface]),
 };
 
-const SETTINGS: Record<"rest" | "search" | "altar", Place[]> = {
-  rest: [
-    [0.62, 0.3, 0.6],
-    [0.2, 0.62, 0.62],
-    [0.86, 0.84, 0.56],
-    [0.3, 0.98, 0.34],
-  ],
-  search: [
-    [0.88, 0.12, 0.6],
-    [0.14, 0.34, 0.6],
-    [0.62, 0.9, 0.62],
-    [0.02, 0.96, 0.4],
-  ],
-  altar: [
-    [0.26, 0.24, 0.62],
-    [0.84, 0.46, 0.6],
-    [0.36, 0.88, 0.6],
-    [0.9, 0.98, 0.42],
-  ],
+type Placement = { core: Place; halo: Place; veils: [Place, Place] };
+
+const SETTINGS: Record<"rest" | "search" | "altar", Placement> = {
+  rest: {
+    core: [0.5, 0.36, 0.44],
+    halo: [0.56, 0.46, 0.66],
+    veils: [
+      [0.12, 0.86, 0.6],
+      [0.94, 0.12, 0.52],
+    ],
+  },
+  search: {
+    core: [0.86, 0.08, 0.46],
+    halo: [0.66, 0.3, 0.66],
+    veils: [
+      [0.12, 0.74, 0.64],
+      [0.9, 0.98, 0.54],
+    ],
+  },
+  altar: {
+    core: [0.5, 0.42, 0.46],
+    halo: [0.4, 0.5, 0.68],
+    veils: [
+      [0.92, 0.84, 0.6],
+      [0.06, 0.1, 0.52],
+    ],
+  },
 };
 
 const PHASES = [0.12, 0.45, 0.71, 0.3];
 const RHYTHMS = [0.62, 0.7, 0.55, 0.8];
 
-function placeLights(lights: AuraLight[], places: Place[]): AuraLayer[] {
-  const echo: AuraLight = { ...lights[0], weight: lights[0].weight * 0.5, origin: "derived" };
-  return [...lights, echo].map(({ color, weight, track, origin }, i) => {
-    const [x, y, radius] = places[i];
-    return { key: `luz:${i}`, color, weight, depth: i / 5, radius, x, y, phase: PHASES[i], rhythm: RHYTHMS[i], track, origin };
+function placeLights(lights: AuraLight[], { core, halo, veils }: Placement): AuraLayer[] {
+  const all = [...lights, echoOf(lights)];
+  const roles = rolesOf(all.map(({ color }) => color));
+  const free = [...veils];
+  return all.map(({ color, weight, track, origin }, i) => {
+    const role = roles[i];
+    const [x, y, radius] = role === "core" ? core : role === "halo" ? halo : free.shift()!;
+    return { key: `luz:${i}`, role, color, weight, depth: i / 5, radius, x, y, phase: PHASES[i], rhythm: RHYTHMS[i], track, origin };
   });
 }
 

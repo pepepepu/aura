@@ -200,7 +200,14 @@ const NUMBER_PROFILES: Record<AngelNumber, NumberProfile> = {
   "1111": { air: 0.8, grain: 0.8, swing: -0.6 },
   "1212": { body: 0.7, motion: -0.4, mode: 0.8, span: 0.3 },
 };
-const NUMBER_CHANCE = 0.32;
+const AFFINITY = 0.7;
+const NUMBER_CHANCE = 0.5;
+const FAMILY_CHANCE = 0.34;
+
+function chanceOf(seed: number, name: string): number {
+  const draw = clamp(seeded(hashString(`${seed}:${name}`))(), 1e-9, 1 - 1e-9);
+  return -Math.log(-Math.log(draw));
+}
 
 export function angelNumberOf(essence: Essence, songs = 1): AngelNumber {
   const mode = essence.key ? (essence.key.mode === "maior" ? 1 : -1) * essence.key.confidence * 0.45 : 0;
@@ -218,9 +225,8 @@ export function angelNumberOf(essence: Essence, songs = 1): AngelNumber {
       norm += pull ** 2;
     }
     const resonance = tonic === position && essence.key ? 0.15 * essence.key.confidence : 0;
-    const draw = clamp(seeded(hashString(`${essence.seed}:${number}`))(), 1e-9, 1 - 1e-9);
-    const chance = -Math.log(-Math.log(draw));
-    const score = dot / Math.sqrt(norm) + resonance + chance * NUMBER_CHANCE;
+    const affinity = Math.tanh(dot / Math.sqrt(norm)) * AFFINITY;
+    const score = affinity + resonance + chanceOf(essence.seed, number) * NUMBER_CHANCE;
     if (score > bestScore) {
       bestScore = score;
       best = number;
@@ -230,74 +236,85 @@ export function angelNumberOf(essence: Essence, songs = 1): AngelNumber {
 }
 
 const MESSAGES: Record<AngelNumber, string[]> = {
-  "111": ["O que você repete em silêncio já começou a tomar forma.", "Um começo discreto pede a sua atenção inteira.", "Escolha bem o primeiro pensamento: ele abre a porta."],
-  "222": ["Nem tudo precisa de força; algumas coisas só pedem companhia.", "O equilíbrio chega quando você para de medir.", "Confie no que cresce devagar, a dois."],
-  "333": ["Há algo em você querendo virar voz.", "Diga do seu jeito, mesmo que saia torto.", "A alegria também é uma forma de coragem."],
-  "444": ["O chão que você procura já está sob os seus pés.", "Fique: há abrigo no que é constante.", "O que sustenta você quase nunca faz barulho."],
-  "555": ["A mudança já entrou; falta só abrir espaço.", "Solte o mapa por um instante e sinta o vento.", "O que se move em você não é desordem, é passagem."],
-  "666": ["Volte para o corpo antes de voltar para a pressa.", "Cuidar do que pesa também é um jeito de seguir.", "Olhe com ternura para o que ficou fora do lugar."],
-  "777": ["O que você pressente não precisa de prova hoje.", "O silêncio está respondendo; escute mais um pouco.", "Há um saber antigo por baixo da sua dúvida."],
-  "888": ["O que você ofereceu ao mundo está fazendo a curva de volta.", "Receba sem pedir desculpas.", "A fartura começa quando o ritmo encontra o corpo."],
-  "999": ["Encerrar também é um gesto de amor.", "Deixe ir o que já terminou de ensinar.", "O fim que você adia está guardando lugar para o novo."],
-  "1010": ["Você acordou para algo que sempre esteve ali.", "Respire: a próxima versão de você já sabe o caminho.", "O leve também é profundo."],
-  "1111": ["Por um instante, dentro e fora dizem a mesma coisa.", "Preste atenção: este momento está olhando de volta.", "O sinal que você esperava tem a sua própria voz."],
-  "1212": ["Um passo sincero vale mais que a estrada inteira.", "Você está mais perto de casa do que imagina.", "Continue: o caminho está aprendendo o seu nome."],
+  "111": ["Uma ideia sua acaba de acender a primeira lâmpada.", "Sopre de leve: a chama ainda é nova.", "Tudo começa do tamanho de uma semente na mão.", "Há uma página em branco com o seu cheiro.", "O primeiro passo já fez barulho no escuro."],
+  "222": ["Duas águas se encontram e nenhuma perde o nome.", "Alguém caminha no seu ritmo, mesmo de longe.", "O fio que une vocês é fino e não arrebenta.", "Deixe a outra metade da mesa posta.", "Há uma mão aberta do outro lado do silêncio."],
+  "333": ["Sua voz tem um cômodo que você ainda não abriu.", "Cante baixo; as paredes já conhecem a letra.", "O riso também sabe rezar.", "Diga o nome disso em voz alta e veja o que acende.", "Há três janelas em você, e todas dão para o mar."],
+  "444": ["Existe pedra firme debaixo de toda essa água.", "A casa range porque está viva.", "Encoste a testa no tronco e espere.", "O que sustenta você cresce para baixo.", "Quatro paredes, um fogo aceso: é o bastante."],
+  "555": ["O vento já escolheu a janela por onde vai entrar.", "Troque de pele sem pedir licença ao inverno.", "A curva esconde a melhor parte da estrada.", "Sua bagagem ficou leve de repente.", "Algo em você já tirou os sapatos para correr."],
+  "666": ["Volte para o corpo: ele deixou a luz acesa.", "O que pesa também sabe aquecer.", "Lave o rosto devagar, como quem perdoa.", "Há doçura no fundo da xícara amarga.", "Cuide do bicho cansado que mora no seu peito."],
+  "777": ["O que você pressente já tem cheiro de chuva.", "Feche os olhos: o escuro sabe ler.", "Uma porta antiga reconheceu os seus passos.", "O silêncio está virado para você.", "Há uma resposta que só vem quando ninguém pergunta."],
+  "888": ["O que você plantou no escuro está dando fruta.", "A maré devolve tudo com juros de sal.", "Abra as mãos: a colheita não cabe em punho fechado.", "O rio aprendeu o caminho de volta até você.", "Há mel demais para uma colher tão pequena."],
+  "999": ["Apague a última vela e repare: ainda há luz.", "O barco já partiu; o cais pode descansar.", "Dobre essa saudade e guarde com alfazema.", "Toda folha que cai conhece o chão pelo nome.", "O fim também tem um lado de dentro."],
+  "1010": ["Você acordou dentro de um sonho mais nítido.", "O ar mudou de cor e só você notou.", "Entre um suspiro e outro cabe um céu inteiro.", "O leve também deixa pegada.", "Alguma coisa em você já aprendeu a flutuar."],
+  "1111": ["Dois espelhos se olham e você passa no meio.", "O instante piscou para você.", "Hoje a coincidência usa o seu perfume.", "Há um fio aceso entre o que você pensa e o que vem.", "O relógio parou só para ouvir com você."],
+  "1212": ["A estrada já decorou o som dos seus passos.", "Falta uma esquina para o cheiro de casa.", "Ande como quem leva uma vela acesa.", "O horizonte deu um passo na sua direção.", "Há poeira de estrela na sola do seu sapato."],
 };
 
-const NOUNS: Record<"weight" | "body" | "air" | "rough" | "soft" | "swing", string[]> = {
-  weight: ["Raiz", "Maré", "Gruta", "Trovão"],
-  body: ["Voz", "Casa", "Abraço", "Fogueira"],
-  air: ["Vento", "Faísca", "Asa", "Constelação"],
-  rough: ["Brasa", "Tempestade", "Areia", "Labareda"],
-  soft: ["Névoa", "Orvalho", "Lago", "Véu"],
-  swing: ["Onda", "Relâmpago", "Farol", "Eclipse"],
+type Family = "weight" | "body" | "air" | "rough" | "soft" | "swing";
+
+const NOUNS: Record<Family, string[]> = {
+  weight: ["Raiz", "Maré", "Gruta", "Trovão", "Âncora", "Montanha", "Poço", "Basalto", "Sino", "Tambor", "Baobá", "Abismo"],
+  body: ["Fogueira", "Colmeia", "Ninho", "Lareira", "Romã", "Cântaro", "Quintal", "Jangada", "Figueira", "Tear", "Morada", "Alaúde"],
+  air: ["Asa", "Constelação", "Cometa", "Andorinha", "Pluma", "Sopro", "Libélula", "Pólen", "Flauta", "Vaga-lume", "Cristal", "Gaivota"],
+  rough: ["Brasa", "Tempestade", "Labareda", "Ferrugem", "Cacto", "Cinza", "Vulcão", "Espinho", "Duna", "Granito", "Faísca", "Lobo"],
+  soft: ["Névoa", "Orvalho", "Lago", "Véu", "Musgo", "Seda", "Pérola", "Lírio", "Nenúfar", "Mariposa", "Garoa", "Magnólia"],
+  swing: ["Onda", "Relâmpago", "Farol", "Eclipse", "Pêndulo", "Cascata", "Miragem", "Espiral", "Trapézio", "Penhasco", "Clarão", "Balanço"],
 };
 
 const EPITHETS: Record<Level, { slow: string[]; fast: string[] }> = {
-  low: { slow: ["da Madrugada", "em Repouso", "de Inverno", "em Segredo"], fast: ["de Meia-Noite", "em Fuga", "de Asfalto", "sem Lua"] },
-  mid: { slow: ["de Outono", "de Sal", "em Suspensão", "de Âmbar"], fast: ["em Travessia", "de Cobre", "em Órbita", "de Estrada"] },
-  high: { slow: ["da Manhã", "de Vidro", "ao Sol", "de Domingo"], fast: ["em Festa", "de Meio-Dia", "de Ouro", "de Verão"] },
+  low: {
+    slow: ["da Madrugada", "de Inverno", "em Silêncio", "sob a Neve", "de Veludo", "à Meia-Luz", "de Ardósia", "de Água Funda", "atrás da Porta", "de Nanquim", "do Porão", "sem Testemunha"],
+    fast: ["de Meia-Noite", "sem Lua", "de Asfalto", "em Fuga", "de Carvão", "na Contramão", "de Obsidiana", "do Subsolo", "de Aço Frio", "entre Sombras", "de Tinta Preta", "à Queima-Roupa"],
+  },
+  mid: {
+    slow: ["de Outono", "de Sal", "de Âmbar", "de Papel", "ao Entardecer", "de Argila", "à Deriva", "de Canela", "de Incenso", "de Chuva Fina", "de Tamarindo", "em Suspensão"],
+    fast: ["em Travessia", "de Cobre", "em Órbita", "de Estrada", "de Pólvora", "na Ventania", "de Açafrão", "do Cais", "em Revoada", "de Vinil", "da Fronteira", "de Terra Vermelha"],
+  },
+  high: {
+    slow: ["da Manhã", "de Vidro", "de Domingo", "de Leite", "de Porcelana", "ao Sol", "de Giz", "de Marfim", "de Primavera", "à Janela", "de Madrepérola", "de Linho Branco"],
+    fast: ["de Meio-Dia", "de Verão", "de Ouro", "em Festa", "de Carnaval", "de Girassol", "de Fósforo", "de Limão", "em Chamas", "de Confete", "de Mercúrio", "no Auge"],
+  },
 };
 
 type Voice = "bass" | "mid" | "treble" | "balance";
 
 const VOICES: Record<Voice, string[]> = {
-  bass: ["O grave chega primeiro", "Os graves seguram a casa", "Há um peso bom embaixo de tudo"],
-  mid: ["Tudo acontece na altura da voz", "O som chega perto, como um segredo", "O calor mora no meio"],
-  treble: ["Os agudos abrem as janelas", "O som mora no alto, quase no ar", "Um brilho fino corre pelas bordas"],
-  balance: ["Nenhum som disputa lugar aqui", "Tudo encontra a própria altura", "Cada som respira no seu canto"],
+  bass: ["O grave chega antes da porta", "Um tambor enterrado marca o chão", "Os graves seguram a casa", "O som anda descalço no porão", "Há um peso bom embaixo de tudo"],
+  mid: ["O som chega à altura da boca", "Tudo soa ao alcance da mão", "O calor mora no meio do som", "A melodia encosta o ombro no seu", "O som fala perto, quase na pele"],
+  treble: ["Os agudos riscam o vidro", "O som mora no alto, quase no ar", "Um brilho fino corre pelas bordas", "Há agulhas de luz no topo do som", "Os agudos abrem as janelas"],
+  balance: ["Nenhum som disputa lugar", "Graves e agudos dormem na mesma cama", "O som se equilibra num fio", "Tudo encontra a própria altura", "Cada som respira no seu canto"],
 };
 
 const LIGHTS: Record<Level, string[]> = {
-  low: ["e a luz fica baixa", "e a sombra tem lugar na mesa", "e o brilho é por dentro"],
-  mid: ["e a luz entra de lado", "com claridade de fim de tarde", "e a luz vem sem pressa"],
-  high: ["e a luz entra sem pedir", "com o dia inteiro aceso", "e quase tudo reluz"],
+  low: ["e a luz fica baixa", "com a sombra à mesa", "e o brilho é por dentro", "sob um céu de tinta", "à luz de uma vela só"],
+  mid: ["e a luz entra de lado", "em fim de tarde", "e a luz vem sem pressa", "com sol entre as folhas", "em cor de chá"],
+  high: ["e a luz entra sem pedir", "com o dia todo aceso", "e quase tudo reluz", "sob um sol de cal", "e até a sombra é clara"],
 };
 
 const GESTURES = {
-  floating: ["Não há relógio aqui, só respiração.", "O tempo afrouxa e você cabe inteiro nele."],
-  wide: ["O silêncio também toca aqui.", "Ela recua para depois tomar a sala."],
-  running: ["O corpo entende antes da cabeça.", "Quem fica parado também está dançando."],
-  walking: ["O passo é firme, sem alarde.", "Cada volta traz você um pouco mais para perto."],
-  resting: ["Fique mais um pouco; ela não tem pressa.", "O gesto é pequeno e chega longe."],
+  floating: ["Não há relógio aqui, só respiração.", "O tempo afrouxa e você cabe inteiro nele.", "A música paira, sem tocar o chão.", "Tudo gira devagar, como poeira na luz."],
+  wide: ["O silêncio também toca aqui.", "Ela recua para depois tomar a sala.", "Entre o sussurro e o grito há uma escada.", "A música prende o ar e depois transborda."],
+  running: ["O corpo entende antes da cabeça.", "Quem fica parado também está dançando.", "Há cavalos soltos debaixo do ritmo.", "O pulso corre com os cabelos ao vento."],
+  walking: ["O passo é firme, sem alarde.", "A música anda ao seu lado na calçada.", "O ritmo balança como rede na varanda.", "Cada volta traz você mais para perto."],
+  resting: ["Fique mais um pouco; ela não tem pressa.", "O gesto é pequeno e chega longe.", "A música dorme com um olho aberto.", "O som se deita e o quarto escuta."],
 };
 
 const RELATIONS: Record<RelationKind, string[]> = {
-  convergence: ["As três falam a mesma língua.", "Você pediu a mesma coisa de três jeitos.", "As três cabem no mesmo abraço."],
-  passage: ["As três são cômodos da mesma casa.", "Entre uma canção e outra existe uma ponte.", "As três se encontram e seguem viagem."],
-  contrast: ["As três discordam, e é aí que a aura acende.", "Você cabe em três climas ao mesmo tempo.", "Do atrito entre as três nasce a cor."],
+  convergence: ["As três falam a mesma língua.", "As três bebem da mesma fonte.", "Três velas, uma só chama.", "As três nasceram na mesma estação.", "Você pediu a mesma coisa de três jeitos.", "Três vozes dividem um só fôlego."],
+  passage: ["As três são cômodos da mesma casa.", "Entre uma canção e outra existe uma ponte.", "As três se passam uma lanterna acesa.", "Três margens dividem o mesmo rio.", "Uma canção deixa a porta aberta para a outra.", "As três seguem o mesmo cometa."],
+  contrast: ["As três discordam, e é aí que a aura acende.", "Três climas moram sob a sua pele.", "Do atrito entre as três nasce a cor.", "Três bússolas apontam para nortes diferentes.", "Sal, fogo e seda dividem a mesma mesa.", "As três se estranham como luas rivais."],
 };
 
 const ARCS = {
-  light: { up: "O caminho vai da sombra à claridade.", down: "O caminho vai da claridade à sombra." },
-  motion: { up: "Começa em repouso e termina em movimento.", down: "Começa em movimento e termina em repouso." },
-  weight: { up: "Desce aos poucos, até encontrar chão.", down: "Vai perdendo peso, até flutuar." },
+  light: { up: ["O caminho vai da sombra à claridade.", "Começa no porão e termina no telhado."], down: ["O caminho vai da claridade à sombra.", "Começa ao sol e termina à luz de velas."] },
+  motion: { up: ["Começa em repouso e termina em movimento.", "O que era passo vira corrida."], down: ["Começa em movimento e termina em repouso.", "O que era corrida vira rede."] },
+  weight: { up: ["Desce aos poucos, até encontrar chão.", "A cada canção, a âncora afunda mais."], down: ["Vai perdendo peso, até flutuar.", "A cada canção, sobra mais céu."] },
 };
 
 const COLORS = {
-  warm: ["Há calor guardado nesses tons.", "Os tons quentes pedem proximidade."],
-  cool: ["Os tons frios abrem distância, e nela cabe ar.", "Há água nessas cores, funda e quieta."],
-  neutral: ["São tons de quem prefere sugerir.", "A cor quase some, e o que fica é presença."],
+  warm: ["Há brasa guardada nesses tons.", "Os tons quentes pedem proximidade.", "Essas cores têm febre mansa.", "A capa arde baixo, como forno de pão."],
+  cool: ["Os tons frios abrem distância, e nela cabe ar.", "Há água nessas cores, funda e quieta.", "Essas cores respiram embaixo d’água.", "A capa guarda o frio bonito do amanhecer."],
+  neutral: ["São tons de quem prefere sugerir.", "A cor quase some, e o que fica é presença.", "Essas cores falam em voz de fumaça.", "A capa guarda a cor debaixo da língua."],
 };
 
 const temperatureOf = ({ warmth, chroma }: CoverTone) => (chroma < 0.08 || Math.abs(warmth) < 0.2 ? "neutral" : warmth > 0 ? "warm" : "cool");
@@ -313,8 +330,8 @@ function voiceOf({ weight, body, air }: Axes): Voice {
   return ranked[0][1] - ranked[2][1] < LEVEL_EDGE ? "balance" : ranked[0][0];
 }
 
-function nounFamily(axes: Axes): keyof typeof NOUNS {
-  const pulls: [keyof typeof NOUNS, number][] = [
+function familyOf({ axes, heard, seed }: Essence): Family {
+  const pulls: [Family, number][] = [
     ["weight", axes.weight],
     ["body", axes.body],
     ["air", axes.air],
@@ -322,7 +339,8 @@ function nounFamily(axes: Axes): keyof typeof NOUNS {
     ["soft", -axes.grain],
     ["swing", axes.swing],
   ];
-  return pulls.reduce((best, item) => (item[1] > best[1] ? item : best))[0];
+  const scored = pulls.map(([family, pull]) => [family, (heard ? pull : 0) + chanceOf(seed, family) * FAMILY_CHANCE] as const);
+  return scored.reduce((best, item) => (item[1] > best[1] ? item : best))[0];
 }
 
 function gestureOf({ axes, pulse }: Essence): keyof typeof GESTURES {
@@ -340,14 +358,13 @@ export function readSymbols(essence: Essence, relation?: Relation): SymbolicRead
   const number = angelNumberOf(essence, relation ? 3 : 1);
   const message = pick(MESSAGES[number]);
   const light = heard ? levelOf(axes.light) : coverLevel(cover);
-  const family = heard ? nounFamily(axes) : pick(["soft", "air", "body"] as const);
   const pace = heard && axes.motion > 0 ? "fast" : "slow";
-  const archetype = `${pick(NOUNS[family])} ${pick(EPITHETS[light][pace])}`;
+  const archetype = `${pick(NOUNS[familyOf(essence)])} ${pick(EPITHETS[light][pace])}`;
 
   const scene = `${pick(VOICES[voiceOf(axes)])}, ${pick(LIGHTS[light])}.`;
   const gesture = pick(GESTURES[gestureOf(essence)]);
   const moment = heard ? pick([scene, gesture]) : pick(COLORS[temperatureOf(cover)]);
-  const reading = relation ? `${pick(RELATIONS[relation.kind])} ${relation.arc ? ARCS[relation.arc.axis][relation.arc.direction] : message}` : `${moment} ${message}`;
+  const reading = relation ? `${pick(RELATIONS[relation.kind])} ${relation.arc ? pick(ARCS[relation.arc.axis][relation.arc.direction]) : message}` : `${moment} ${message}`;
 
   return { number, archetype, reading };
 }

@@ -11,11 +11,11 @@ export interface Tint {
 
 export const TEXT_CONTRAST = 4.5;
 export const LINE_CONTRAST = 3;
-export const GRAIN_AGAINST = 0.05;
+export const GRAIN_AGAINST = 0.1;
 
 const STEPS = 6;
 const INK_GOAL = 7;
-const SOFT_GOAL = 4.75;
+const SOFT_GOAL = 4.6;
 const LINE_GOAL = 3.2;
 const LIGHT_END = 0.975;
 const DARK_END = 0.13;
@@ -68,11 +68,11 @@ const reach = (l: number, c: number, h: number) => oklchToHex({ l, c: Math.min(c
 
 export function duotoneFor(colors: readonly string[], bright: boolean): Pick<Tint, "shade" | "glow"> {
   const lights = colors.map(hexToOklch);
-  const vivid = lights.reduce((best, light) => (light.c > best.c ? light : best));
-  const lightest = lights.reduce((best, light) => (light.l > best.l ? light : best));
+  const [lightest, second] = [...lights].sort((a, b) => b.l - a.l);
+  const vivid = bright ? lights.reduce((best, light) => (light.c > best.c ? light : best)) : (second ?? lightest);
   const tone = Math.min(1, vivid.c / 0.09);
   if (bright) return { shade: reach(0.24, 0.1 * tone, sepia(vivid.h)), glow: reach(0.86, 0.085 * tone, lightest.h) };
-  return { shade: reach(0.34, 0.13 * tone, vivid.h), glow: reach(0.92, 0.075 * tone, vivid.h) };
+  return { shade: reach(0.34, 0.13 * tone, vivid.h), glow: reach(0.92, 0.075 * tone, lightest.h) };
 }
 
 export function tintFor(colors: readonly string[], lead: string = colors[0]): Tint {

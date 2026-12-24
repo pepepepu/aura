@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SoundProfile } from "../src/core/analysis";
+import { plateOf } from "../src/core/plate";
 import { paletteFromPixels, type Palette } from "../src/core/palette";
 import type { Song } from "../src/core/song";
 import Legal from "../src/pages/Legal";
@@ -11,6 +12,7 @@ import { createAuraSession, readTarget, type AuraSession } from "../src/services
 import { PreviewPlayer } from "../src/services/preview";
 import { redirectOf } from "../src/services/routes";
 import { auraLink, auraPath, copyText } from "../src/services/share";
+import { Engraving } from "../src/ui/Engraving";
 import { TrackList } from "../src/ui/TrackList";
 
 const makeSong = (id: string, patch: Partial<Song> = {}): Song => ({
@@ -82,7 +84,8 @@ describe("tela da aura", () => {
     const { number, archetype, reading } = aura!.symbols;
     for (const text of [number, archetype, "Faixa 11", "Aura"]) expect(markup).toContain(text);
     expect(textOf(markup)).toContain(reading);
-    expect(markup.match(/data-emerge/g)).toHaveLength(3);
+    expect(markup.match(/class="omen-text/g)).toHaveLength(1);
+    expect(textOf(markup)).toMatch(/Aura · Leitura(Campo (noturno|lunar|solar|em brasa)|Meia-luz)/);
     expect(markup).not.toMatch(/<dl|<dt|só pelas cores da capa|undefined|NaN/);
     expect(markup.match(/<h1/g)).toHaveLength(1);
     expect(markup).toContain("<span>Ouvir</span>");
@@ -97,6 +100,8 @@ describe("tela da aura", () => {
     expect(order.every((at, i) => at > (order[i - 1] ?? 0))).toBe(true);
     for (const id of ["11", "12", "13"]) expect(markup).toContain(`aria-label="Ouvir Faixa ${id}"`);
     expect(session.getState().aura!.kind).toBe("ritual");
+    expect(markup).toContain("Ritual · Tríade");
+    expect(markup).toContain('data-figure="triad"');
   });
 
   it("avisa com sutileza só quando faltou som", async () => {
@@ -135,6 +140,40 @@ describe("tela da aura", () => {
   });
 });
 
+describe("prancha editorial", () => {
+  const draw = async (path: string) => {
+    open(path);
+    await flush();
+    return plateOf(session.getState().aura!);
+  };
+
+  it("escolhe o campo e a gravura pela luz da aura, de forma determinística", async () => {
+    const night = await draw("/musica/11");
+    const sun = await draw("/musica/12");
+    const ember = await draw("/musica/13");
+    const triad = await draw("/ritual/11-12-13");
+    expect([night.figure, sun.figure, ember.figure, triad.figure]).toEqual(["orbit", "sun", "eclipse", "triad"]);
+    expect([night.field, sun.field, ember.field]).toEqual(["Campo noturno", "Campo solar", "Campo em brasa"]);
+    expect(await draw("/musica/11")).toEqual(night);
+    for (const plate of [night, sun, ember, triad]) {
+      expect(plate.numeral).toMatch(/^[IVX]+$/);
+      expect(Math.abs(plate.tilt)).toBeLessThanOrEqual(18);
+    }
+  });
+
+  it("grava em traço fino, sem preenchimento e fora da leitura de tela", async () => {
+    const plate = await draw("/musica/11");
+    const drawings = (["orbit", "eclipse", "sun", "horizon", "triad"] as const).map((figure) => renderToStaticMarkup(<Engraving plate={{ ...plate, figure }} playing={false} />));
+    expect(new Set(drawings).size).toBe(5);
+    for (const markup of drawings) {
+      expect(markup).toMatch(/fill="none" stroke="currentColor" stroke-width="0.9"/);
+      expect(markup).toContain('aria-hidden="true"');
+      expect(markup).not.toMatch(/data-playing|NaN|undefined|<rect|filter/);
+    }
+    expect(renderToStaticMarkup(<Engraving plate={plate} playing />)).toContain("data-playing");
+  });
+});
+
 describe("altura da tela", () => {
   const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
   const rule = (selector: string) => css.slice(css.indexOf(`\n${selector} {`)).split("}")[0];
@@ -150,10 +189,17 @@ describe("altura da tela", () => {
   it("rola só por dentro da lista e do texto legal", () => {
     expect(rule(".home-results")).toMatch(/min-height: 0;\s*overflow-y: auto;\s*overscroll-behavior: contain/);
     expect(rule(".legal > .legal-scroll")).toMatch(/min-height: 0;[^}]*overflow-y: auto;\s*overscroll-behavior: contain/);
-    expect(rule(".stage")).toMatch(/min-height: 0;[^}]*overflow: hidden/);
+    expect(rule(".stage")).toMatch(/min-height: 0;[^}]*overflow: visible clip/);
     const scrolling = [...css.matchAll(/([^{}]+)\{[^{}]*overflow-y: auto/g)].map((match) => match[1].trim());
     expect(scrolling).toEqual([".home-results", ".stage", ".legal > .legal-scroll"]);
-    expect(css).toMatch(/@media \(max-height: 500px\) \{\s*\.stage \{[^}]*overflow-y: auto/);
+    expect(css).toMatch(/@media \(max-height: 500px\) \{\s*\.stage \{[^}]*overflow-x: hidden;\s*overflow-y: auto/);
+  });
+
+  it("respira só com som e usa micro-rótulos abertos", () => {
+    expect(rule(".engraving-lines")).toMatch(/animation: engraving-breathe 20s steps\(200\) infinite alternate paused/);
+    expect(rule(".engraving-lines[data-playing]")).toContain("animation-play-state: running");
+    expect(rule(".micro")).toMatch(/font-size: 13px;[^}]*letter-spacing: 0\.24em;\s*text-transform: uppercase;\s*color: var\(--ink-soft\)/);
+    expect(css).not.toMatch(/will-change|backdrop-filter/);
   });
 
   it("deixa o texto de privacidade acessível pelo teclado", () => {

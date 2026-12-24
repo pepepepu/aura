@@ -105,7 +105,8 @@ describe("aura de uma música", () => {
       expect(Object.keys(symbols).sort()).toEqual(["archetype", "number", "reading"]);
       const words = symbols.archetype.split(" ").length;
       expect(words).toBeGreaterThanOrEqual(2);
-      expect(words).toBeLessThanOrEqual(3);
+      expect(words).toBeLessThanOrEqual(4);
+      expect(symbols.archetype.length).toBeLessThanOrEqual(26);
       const sentences = symbols.reading.match(/[.!?](\s|$)/g) ?? [];
       expect(sentences).toHaveLength(2);
       expect(symbols.reading.length).toBeLessThanOrEqual(MAX_READING);
@@ -142,8 +143,8 @@ describe("aura de uma música", () => {
   it("traduz perfis opostos em leituras e movimentos opostos", () => {
     const calm = buildTrackAura(makeTrack("7", CALM));
     const fierce = buildTrackAura(makeTrack("7", FIERCE));
-    expect(calm.symbols.archetype).toMatch(/Madrugada|Repouso|Inverno|Segredo/);
-    expect(fierce.symbols.archetype).toMatch(/Festa|Meio-Dia|Ouro|Verão/);
+    expect(calm.symbols.archetype).toMatch(/Madrugada|Inverno|Silêncio|Neve|Veludo|Meia-Luz|Ardósia|Água Funda|Porta|Nanquim|Porão|Testemunha/);
+    expect(fierce.symbols.archetype).toMatch(/Meio-Dia|Verão|Ouro|Festa|Carnaval|Girassol|Fósforo|Limão|Chamas|Confete|Mercúrio|Auge/);
     expect(fierce.symbols.reading).not.toBe(calm.symbols.reading);
     for (const name of ["breathRate", "driftSpeed", "turbulence", "glow", "grain"] as const) {
       expect(fierce.field.motion[name]).toBeGreaterThan(calm.field.motion[name]);
@@ -173,7 +174,7 @@ describe("aura de uma música", () => {
     const aura = buildTrackAura(makeTrack("11", null));
     expect(aura).toMatchObject({ source: "seed", audioCoverage: 0 });
     expect(aura.field.frames).toEqual([]);
-    expect(aura.symbols.reading).toMatch(/^(Há calor|Os tons|Há água|São tons|A cor)/);
+    expect(aura.symbols.reading).toMatch(/^(Há brasa|Os tons|Essas cores|A capa|Há água|São tons|A cor)/);
     expect(aura.symbols.reading).not.toMatch(/grave|agudo|\bsom\b/i);
     expect(buildTrackAura(makeTrack("11"))).toMatchObject({ source: "audio", audioCoverage: 1 });
     expect(buildTrackAura(makeTrack("11", makeSound({ frames: [] }))).source).toBe("seed");
@@ -232,7 +233,82 @@ describe("números angelicais", () => {
   });
 });
 
+describe("singularidade", () => {
+  const random = seeded(909);
+  const between = (min: number, max: number) => min + random() * (max - min);
+  const varied = (id: string) =>
+    makeTrack(
+      id,
+      makeSound({
+        bands: { bass: between(0.62, 0.9), mid: between(0.62, 0.86), treble: between(0.2, 0.79) },
+        brightness: between(0.82, 0.97),
+        texture: between(0.35, 1),
+        dynamics: between(0.14, 0.6),
+        density: between(0.15, 1),
+        pulse: between(60, 180),
+        pulseConfidence: random(),
+        key: { tonic: Math.floor(random() * 12), mode: random() < 0.5 ? "maior" : "menor", confidence: random() },
+      }),
+      VIVID,
+      between(120, 480),
+    );
+  const count = (values: string[]) => {
+    const counts = new Map<string, number>();
+    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return counts;
+  };
+  const splitTitle = (archetype: string) => [archetype.split(" ")[0], archetype.split(" ").slice(1).join(" ")];
+
+  it("não repete arquétipos, substantivos nem finais em mil perfis variados", () => {
+    const symbols = Array.from({ length: 1000 }, (_, i) => buildTrackAura(varied(String(70_000 + i * 13))).symbols);
+    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(780);
+    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(840);
+    for (const part of [0, 1]) {
+      const counts = count(symbols.map(({ archetype }) => splitTitle(archetype)[part]));
+      expect(counts.size).toBeGreaterThan(65);
+      expect(Math.max(...counts.values())).toBeLessThan(45);
+    }
+    expect(Math.max(...count(symbols.map(({ number }) => number)).values())).toBeLessThan(140);
+  });
+
+  it("continua diversa quando várias músicas soam igual", () => {
+    const tone = makeSound({ bands: { bass: 0.7, mid: 0.98, treble: 0.05 }, brightness: 0.7, texture: 0.02, dynamics: 0.33, density: 0.1, pulse: 0, pulseConfidence: 0 });
+    const symbols = Array.from({ length: 1000 }, (_, i) => buildTrackAura(makeTrack(String(1_500_000_001 + i), tone)).symbols);
+    expect(Math.max(...count(symbols.map(({ number }) => number)).values())).toBeLessThan(300);
+    for (const part of [0, 1]) expect(Math.max(...count(symbols.map(({ archetype }) => splitTitle(archetype)[part])).values())).toBeLessThan(130);
+  });
+
+  it("não usa o mesmo final em faixas de luz ou ritmo diferentes", () => {
+    const owners = new Map<string, Set<string>>();
+    for (const brightness of [0.8, 0.9, 0.99]) {
+      for (const density of [0, 1]) {
+        for (let i = 0; i < 300; i++) {
+          const { archetype } = buildTrackAura(makeTrack(String(90_000 + i), makeSound({ brightness, density, pulse: 0 }))).symbols;
+          const ending = splitTitle(archetype)[1];
+          owners.set(ending, (owners.get(ending) ?? new Set()).add(`${brightness}:${density}`));
+        }
+      }
+    }
+    expect(owners.size).toBe(72);
+    expect([...owners.values()].every((ranges) => ranges.size === 1)).toBe(true);
+  });
+});
+
 describe("campo de cor", () => {
+  it("abre a aura em matizes perceptíveis, do véu ao núcleo", () => {
+    const random = seeded(77);
+    for (let i = 0; i < 80; i++) {
+      const palette = solidPalette([hslToHex({ h: random() * 360, s: 0.3 + random() * 0.7, l: 0.15 + random() * 0.7 }), 300]);
+      const { layers } = buildTrackAura(makeTrack(String(8000 + i), null, palette)).field;
+      const [core, halo, veil] = ["core", "halo", "veil"].map((role) => hexToOklch(layers.find((layer) => layer.role === role)!.color));
+      const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+      expect(Math.max(gap(core.h, veil.h), gap(core.h, halo.h), gap(halo.h, veil.h))).toBeGreaterThan(40);
+      expect(core.l).toBeGreaterThanOrEqual(halo.l - 0.005);
+      expect(core.l - veil.l).toBeGreaterThan(0.06);
+      expect(layers.filter((layer) => layer.role === "core")).toHaveLength(1);
+    }
+  });
+
   it("dá vida a capas de uma cor só, cinzas, pretas ou brancas", () => {
     for (const hex of ["#808080", "#000000", "#ffffff", "#2b2b2b", "#7a2020"]) {
       const palette = solidPalette([hex, 400]);
@@ -296,8 +372,8 @@ describe("ritual de três músicas", () => {
     expect(apart.relation?.kind).toBe("contrast");
     expect(together.relation!.affinity).toBeGreaterThan(apart.relation!.affinity);
     expect(together.symbols.reading).not.toBe(apart.symbols.reading);
-    expect(together.symbols.reading).toMatch(/mesma língua|mesma coisa|mesmo abraço/);
-    expect(apart.symbols.reading).toMatch(/discordam|três climas|atrito/);
+    expect(together.symbols.reading).toMatch(/mesma língua|mesma fonte|uma só chama|mesma estação|mesma coisa|um só fôlego/);
+    expect(apart.symbols.reading).toMatch(/discordam|Três climas|atrito|Três bússolas|Sal, fogo|luas rivais/);
   });
 
   it("descreve o percurso entre a primeira e a última escolha", () => {

@@ -129,6 +129,14 @@ describe("harmonia de três a quatro cores", () => {
     expect(hueGap(colors[2], colors[0])).toBeLessThan(40);
   });
 
+  it("leva as capas douradas escuras para a brasa, nunca para o verde", () => {
+    for (const color of ["#6b4a00", "#5c5200", "#7a5a12"]) {
+      const { polarity, colors } = harmonize(sources(color, color, color));
+      expect(polarity).toBe("deep");
+      for (const light of colors) expect(hexToOklch(light).h < 45 || hexToOklch(light).h > 300).toBe(true);
+    }
+  });
+
   it("escolhe a polaridade pela luz das capas", () => {
     expect(polarityOf(sources("#fdf6e3", "#ffd23f"))).toBe("radiant");
     expect(polarityOf(sources("#0b1530", "#3a1020"))).toBe("deep");

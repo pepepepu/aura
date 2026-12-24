@@ -1,4 +1,4 @@
 export const HOME_COLORS = {
   surface: "#1e070a",
-  lights: ["#ad2f15", "#7e0b15", "#4d0318"],
+  lights: ["#bd3a12", "#8f0c1e", "#43042a"],
 };
