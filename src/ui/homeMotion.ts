@@ -3,7 +3,10 @@ import { reducedMotion } from "./atmosphere";
 
 const ABOVE = /^(cover|status|tray|mark)/;
 
+const REFINED = /^(list|note|suggestions|mark)/;
+
 interface Snapshot {
+  scene: string;
   rects: Map<string, DOMRect>;
   parts: Map<string, { rect: DOMRect; ghost: HTMLElement; scroll: number; within: string | null }>;
 }
@@ -17,6 +20,7 @@ export interface HomeMotion {
 const TRAVEL_SECONDS = 0.6;
 const ENTER_SECONDS = 0.5;
 const EXIT_SECONDS = 0.3;
+const REFRESH_SECONDS = 0.24;
 const CASCADE_SECONDS = 0.24;
 const BLUR = 8;
 const TEMPORARY = "opacity,visibility,filter,transform,transformOrigin,width,height,overflow,willChange";
@@ -26,10 +30,15 @@ const blurred = (radius: number) => `blur(${radius}px)`;
 const scrollerOf = (node: HTMLElement) => node.querySelector<HTMLElement>(".home-results") ?? node;
 const within = (node: Element) => node.parentElement?.closest<HTMLElement>("[data-part]")?.dataset.part ?? null;
 
+export function refines(before: string, now: string, changed: readonly string[]): boolean {
+  return before === now && now.startsWith("results") && changed.every((name) => REFINED.test(name));
+}
+
 export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMotion {
   const touched = new Set<HTMLElement>();
   let snapshot: Snapshot | null = null;
 
+  const scene = () => `${root.dataset.view}:${root.dataset.mode}`;
   const moves = () => root.querySelectorAll<HTMLElement>("[data-move]");
   const parts = () => [...root.querySelectorAll<HTMLElement>("[data-part]")].filter((node) => !ghosts.contains(node));
 
@@ -121,6 +130,7 @@ export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMo
       }
       if (snapshot) return;
       snapshot = {
+        scene: scene(),
         rects: new Map([...moves()].map((node) => [node.dataset.move!, node.getBoundingClientRect()])),
         parts: new Map(
           parts().map((node) => [node.dataset.part!, { rect: node.getBoundingClientRect(), ghost: node.cloneNode(true) as HTMLElement, scroll: scrollerOf(node).scrollTop, within: within(node) }]),
@@ -135,6 +145,13 @@ export function createHomeMotion(root: HTMLElement, ghosts: HTMLElement): HomeMo
       const names = new Set(present.map((node) => node.dataset.part!));
       const born = present.filter((node) => !before.parts.has(node.dataset.part!));
       const gone = [...before.parts.entries()].filter(([name]) => !names.has(name));
+      if (refines(before.scene, scene(), [...born.map((node) => node.dataset.part!), ...gone.map(([name]) => name)])) {
+        const marks = born.filter((node) => node.dataset.part!.startsWith("mark"));
+        const pages = born.filter((node) => !marks.includes(node));
+        for (const node of pages) animate(node, { opacity: 0.35 }, { opacity: 1, duration: REFRESH_SECONDS, ease: "sine.out" });
+        if (!pages.length) for (const node of marks) enter(node);
+        return;
+      }
       const shifted = [...moves()].some((node) => {
         const old = before.rects.get(node.dataset.move!);
         const now = node.getBoundingClientRect();

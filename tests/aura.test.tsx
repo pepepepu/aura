@@ -14,7 +14,10 @@ import { redirectOf } from "../src/services/routes";
 import { auraLink, auraPath, copyText } from "../src/services/share";
 import { Engraving } from "../src/ui/Engraving";
 import { TrackList } from "../src/ui/TrackList";
+import { weaveAt } from "../src/core/weave";
+import { weave } from "../src/ui/weave";
 
+const LABELS = /Aura · Leitura|Sinastria · Encontro|Ritual · Tríade|Campo (noturno|lunar|solar|em brasa)|Meia-luz|Lâmina|omen-(head|margin|rule)/i;
 const makeSong = (id: string, patch: Partial<Song> = {}): Song => ({
   id,
   title: `Faixa ${id}`,
@@ -85,7 +88,7 @@ describe("tela da aura", () => {
     for (const text of [number, archetype, "Faixa 11", "Aura"]) expect(markup).toContain(text);
     expect(textOf(markup)).toContain(reading);
     expect(markup.match(/class="omen-text/g)).toHaveLength(1);
-    expect(textOf(markup)).toMatch(/Aura · Leitura(Campo (noturno|lunar|solar|em brasa)|Meia-luz)/);
+    expect(markup).not.toMatch(LABELS);
     expect(markup).not.toMatch(/<dl|<dt|só pelas cores da capa|undefined|NaN/);
     expect(markup.match(/<h1/g)).toHaveLength(1);
     expect(markup.match(/<span>Ouvir<\/span>/g)).toHaveLength(1);
@@ -102,7 +105,7 @@ describe("tela da aura", () => {
     expect(markup.match(/aria-label="Ouvir Faixa/g)).toHaveLength(1);
     expect(markup.match(/class="track-title"/g)).toHaveLength(1);
     expect(session.getState().aura!.kind).toBe("ritual");
-    expect(markup).toContain("Ritual · Tríade");
+    expect(markup).not.toMatch(LABELS);
     expect(markup).toContain('data-figure="triad"');
   });
 
@@ -188,13 +191,82 @@ describe("interlúdio", () => {
   });
 });
 
+describe("trama de filme na tipografia", () => {
+  function run(still: boolean) {
+    const queue = new Map<number, (now: number) => void>();
+    let id = 0;
+    const nodes = ["gravura", "numero", "arquetipo", "leitura"].map((name) => ({ dataset: { weave: name }, style: { translate: "", rotate: "" } }));
+    const stop = weave({ querySelectorAll: () => nodes } as unknown as ParentNode, {
+      still,
+      request: (tick) => {
+        queue.set(++id, tick);
+        return id;
+      },
+      cancel: (frame) => queue.delete(frame),
+    });
+    const play = (seconds: number) => {
+      const seen: string[] = [];
+      for (let i = 0; i < seconds * 60; i++) {
+        const jobs = [...queue.values()];
+        queue.clear();
+        for (const job of jobs) job(1000 + (i * 1000) / 60);
+        seen.push(nodes.map(({ style }) => `${style.translate} ${style.rotate}`).join("|"));
+      }
+      return seen;
+    };
+    return { nodes, queue, stop, play };
+  }
+
+  it("marca número, arquétipo e leitura na tela, sem tocar nos avisos falados", async () => {
+    open("/musica/11");
+    await flush();
+    const markup = render("/musica/11");
+    for (const name of ["gravura", "numero", "arquetipo", "leitura"]) expect(markup.split(`data-weave="${name}"`)).toHaveLength(2);
+    expect(markup).not.toMatch(/role="status"[^>]*data-weave/);
+  });
+
+  it("anda em degraus de 8 a 10 por segundo e só troca translate e rotate", () => {
+    const { nodes, play } = run(false);
+    const seen = play(4);
+    const steps = seen.filter((pose, i) => i && pose !== seen[i - 1]).length / 4;
+    expect(steps).toBeGreaterThanOrEqual(8);
+    expect(steps).toBeLessThanOrEqual(10);
+    for (const { style } of nodes) expect(Object.keys(style)).toEqual(["translate", "rotate"]);
+    expect(new Set(nodes.map(({ style }) => style.translate)).size).toBe(4);
+  });
+
+  it("fica entre 0,4 e 1,1 px e no máximo 0,15 grau, sem saltos bruscos", () => {
+    for (const name of ["numero", "arquetipo", "leitura"]) {
+      for (let i = 0; i < 300; i++) {
+        const { x, y, turn } = weaveAt(name, i);
+        const next = weaveAt(name, i + 1);
+        expect(Math.hypot(x, y)).toBeGreaterThanOrEqual(0.4 - 1e-9);
+        expect(Math.hypot(x, y)).toBeLessThanOrEqual(1.1 + 1e-9);
+        expect(Math.abs(turn)).toBeLessThanOrEqual(0.15);
+        expect(Math.hypot(next.x - x, next.y - y)).toBeLessThan(1.9);
+      }
+    }
+  });
+
+  it("não se move com movimento reduzido e devolve tudo ao parar", () => {
+    const still = run(true);
+    expect(still.stop).toBeUndefined();
+    expect(still.queue.size).toBe(0);
+    const { nodes, queue, stop, play } = run(false);
+    play(0.5);
+    stop!();
+    expect(queue.size).toBe(0);
+    for (const { style } of nodes) expect(style).toEqual({ translate: "", rotate: "" });
+  });
+});
+
 describe("tela da sinastria", () => {
-  it("revela o encontro com cabeçalho, gravura e duas faixas", async () => {
+  it("revela o encontro com gravura e duas faixas, sem rótulos", async () => {
     open("/sinastria/13-11");
     await flush();
     expect(session.getState().aura!.kind).toBe("synastry");
     const markup = render("/sinastria/13-11");
-    expect(textOf(markup)).toContain("Sinastria · Encontro");
+    expect(markup).not.toMatch(LABELS);
     expect(markup).toContain('data-figure="vesica"');
     expect(markup).toContain('aria-label="Músicas do encontro"');
     expect(markup.match(/class="track-step"/g)).toHaveLength(2);
@@ -233,13 +305,12 @@ describe("prancha editorial", () => {
     return plateOf(session.getState().aura!);
   };
 
-  it("escolhe o campo e a gravura pela luz da aura, de forma determinística", async () => {
+  it("escolhe a gravura pela luz da aura, de forma determinística", async () => {
     const night = await draw("/musica/11");
     const sun = await draw("/musica/12");
     const ember = await draw("/musica/13");
     const triad = await draw("/ritual/11-12-13");
     expect([night.figure, sun.figure, ember.figure, triad.figure]).toEqual(["orbit", "sun", "eclipse", "triad"]);
-    expect([night.field, sun.field, ember.field]).toEqual(["Campo noturno", "Campo solar", "Campo em brasa"]);
     expect(await draw("/musica/11")).toEqual(night);
     for (const plate of [night, sun, ember, triad]) {
       expect(plate.numeral).toMatch(/^[IVX]+$/);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
-import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, FOOT, HEAD, layoutFront, loadCardFonts, type CardFace } from "../cardLayout";
-import { actAt, backFieldOf, createCardRenderer, loopTime, sheenOf, toDuotone, turnAt, turnEase, type CardInput } from "../cardRender";
+import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, type CardFace } from "../cardLayout";
+import { actAt, backFieldOf, createCardRenderer, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
 import { contrastRatio, hexToRgb } from "../color";
 import { versoOf } from "../engraving";
 import { paletteFromPixels } from "../palette";
@@ -71,7 +71,7 @@ function setup(input: CardInput, width: number = CARD.width) {
     canvases.push(canvas);
     return canvas;
   };
-  const renderer = createCardRenderer(input, { createCanvas, createPath: () => ({}) as Path2D });
+  const renderer = createCardRenderer(input, { createCanvas, createPath: () => ({}) as Path2D, measurePath: () => 100 });
   const target = fakeCanvas(calls);
   target.width = width;
   target.height = (width * CARD.height) / CARD.width;
@@ -111,27 +111,28 @@ describe("cartão de duas faces", () => {
   it.each(CASES)("separa o que é da frente e do verso na aura %s", (_name, input) => {
     const front = textOf(input, "front");
     const { number, archetype, reading } = input.aura.symbols;
-    expect(front).toContain(packed(["AURA · LEITURA", "SINASTRIA · ENCONTRO", "RITUAL · TRÍADE"][input.songs.length - 1]));
+    expect(front.startsWith(number)).toBe(true);
+    expect(front).not.toMatch(/LEITURA|ENCONTRO|TRÍADE|CAMPO|LÂMINA|MEIA-LUZ/i);
     expect(front).toContain(number);
     expect(front).toContain(packed(archetype));
     for (const sentence of reading.split(".")) expect(front).toContain(packed(sentence));
     expect(front.match(/LôBorges/g)).toHaveLength(input.songs.length);
     if (input.songs.length > 1) for (const i of input.songs.keys()) expect(front).toContain(`0${i + 1}Canção`);
     expect(front.endsWith(`aura${COLOPHON}`)).toBe(true);
-    expect(textOf(input, "back")).toMatch(/^aura([IVX]+)\1$/);
+    expect(textOf(input, "back")).toMatch(/^aura([IVX]+)\1\d/);
   });
 
   it("distribui a frente de ponta a ponta sem encostar nos filetes", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     const { aura } = inputOf([track("11", "#143c8c")]);
     const extreme = { ...aura, symbols: { number: "1212" as const, archetype: "Constelação de Terra Vermelha", reading: "Graves e agudos dormem na mesma cama, com sol entre as folhas. Há um fio aceso entre o que você pensa e o que vem." } };
-    expect(HEAD / CARD.height).toBeLessThan(0.09);
+    expect(CROWN / CARD.height).toBeLessThan(0.08);
     expect(1 - FOOT / CARD.height).toBeGreaterThanOrEqual(0.07);
     expect(1 - FOOT / CARD.height).toBeLessThanOrEqual(0.08);
     for (const subject of [aura, extreme]) {
       for (const songs of [1, 2, 3]) {
         const plan = layoutFront(ctx, subject, songs);
-        expect(plan.middle - plan.reach).toBeGreaterThan(HEAD + 60);
+        expect(plan.middle - plan.reach).toBeGreaterThan(CROWN + 30);
         expect(plan.titleTop).toBeGreaterThan(plan.middle + plan.reach + 80);
         expect(plan.readingTop).toBeGreaterThan(plan.titleTop + plan.titleLines.length * plan.title.size);
         expect(plan.end).toBeLessThanOrEqual(plan.rule - 55);
@@ -194,7 +195,7 @@ describe("cartão de duas faces", () => {
 describe("virada do cartão", () => {
   it.each(CASES)("desenha coreografia, virada e frente da aura %s", (_name, input) => {
     const { calls, renderer, target } = setup(input);
-    for (const progress of [0, 0.15, 0.32, 0.35, 0.38, 0.6, 0.92, 0.97, 1]) {
+    for (const progress of [0, 0.15, 0.34, 0.38, 0.42, 0.6, 0.93, 0.97, 1]) {
       calls.length = 0;
       renderer.drawScene(target, progress);
       const slices = calls.filter(({ name, args }) => name === "drawImage" && args.length === 9 && args[4] === CARD.height);
@@ -206,11 +207,11 @@ describe("virada do cartão", () => {
   it("abre no verso, revela a frente com tempo de leitura e fecha o ciclo no verso", () => {
     const steps = Array.from({ length: 1701 }, (_, i) => turnAt(i / 1700));
     const seconds = (face: CardFace) => (steps.filter((step) => step.face === face && step.angle === 0).length / 1700) * CARD.seconds;
-    expect(CARD.seconds).toBeGreaterThanOrEqual(7.5);
-    expect(CARD.seconds).toBeLessThanOrEqual(8.5);
+    expect(CARD.seconds).toBeGreaterThanOrEqual(8.5);
+    expect(CARD.seconds).toBeLessThanOrEqual(9.5);
     expect(steps[0]).toEqual({ face: "back", angle: 0, share: 0 });
     expect(steps[1700]).toEqual({ face: "back", angle: 0, share: 0 });
-    expect(seconds("back")).toBeGreaterThan(2.4);
+    expect(seconds("back")).toBeGreaterThan(3.2);
     expect(seconds("front")).toBeGreaterThanOrEqual(4);
     expect(seconds("front")).toBeLessThanOrEqual(4.6);
     expect(steps.every(({ angle }) => Math.abs(angle) <= Math.PI / 2 + 0.01)).toBe(true);
@@ -244,13 +245,13 @@ describe("virada do cartão", () => {
 
   it("faz a coreografia em cadência manual dentro do verso e recomeça de onde abriu", () => {
     const acts = Array.from({ length: 2551 }, (_, i) => actAt(i / 2551));
-    const opening = acts.slice(0, 750);
+    const opening = acts.slice(0, 678);
     const drawings = new Set(opening.map(({ stop }) => stop.index)).size / 2.5;
     expect(drawings).toBeGreaterThanOrEqual(10);
     expect(drawings).toBeLessThanOrEqual(12);
     expect(acts[0].gather).toBe(0);
     expect(opening.every(({ gather }, i) => !i || gather >= opening[i - 1].gather)).toBe(true);
-    expect(actAt(2.5 / CARD.seconds).gather).toBeGreaterThan(0.99);
+    expect(actAt(2.6 / CARD.seconds).gather).toBe(1);
     expect(acts.at(-1)!.gather).toBe(0);
   });
 
@@ -258,23 +259,79 @@ describe("virada do cartão", () => {
     const { calls, renderer, target } = setup(CASES[4][1]);
     renderer.drawScene(target, 0.1);
     calls.length = 0;
-    renderer.drawScene(target, 0.35);
+    renderer.drawScene(target, 0.38);
     expect(calls.some(({ name, args }) => (name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}`) || name === "clearRect")).toBe(false);
     expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === CARD.width && args[4] === CARD.height)).toBe(true);
     calls.length = 0;
-    renderer.drawScene(target, 0.35, true);
+    renderer.drawScene(target, 0.38, true);
     expect(calls.filter(({ name }) => name === "clearRect")).toHaveLength(1);
   });
 
   it("guarda a face por alguns quadros durante a virada", () => {
     const { calls, renderer, target } = setup(CASES[4][1]);
-    renderer.drawScene(target, 0.34, true);
+    renderer.drawScene(target, 0.37, true);
     const washes = () => calls.filter(({ name }) => name === "putImageData").length;
     const before = washes();
-    renderer.drawScene(target, 0.3401, true);
+    renderer.drawScene(target, 0.3701, true);
     expect(washes()).toBe(before);
-    renderer.drawScene(target, 0.37, true);
+    renderer.drawScene(target, 0.42, true);
     expect(washes()).toBeGreaterThan(before);
+  });
+
+  it("termina de escrever aura e a gravura bem antes de a carta virar", () => {
+    const turning = Array.from({ length: 940 }, (_, i) => i / 940).find((progress) => turnAt(progress).angle !== 0)!;
+    const formed = Array.from({ length: 940 }, (_, i) => i / 940).find((progress) => actAt(progress).form === 1)!;
+    expect((turning - formed) * CARD.seconds).toBeGreaterThan(0.5);
+    for (const letter of [0, 1, 2, 3]) {
+      expect(letterForm(0, letter)).toBe(0);
+      expect(letterForm(actAt(turning).form, letter)).toBe(1);
+    }
+    for (let order = 0; order < 40; order++) {
+      expect(strokeForm(0, order, 40)).toBe(0);
+      expect(strokeForm(1, order, 40)).toBeCloseTo(1, 10);
+    }
+    expect(letterForm(0.6, 0)).toBeGreaterThan(letterForm(0.6, 2));
+  });
+
+  it("desenha o nome aos poucos no verso e o entrega inteiro", () => {
+    const { calls, renderer, target } = setup(CASES[4][1]);
+    renderer.drawScene(target, 0);
+    const lettersAt = (seconds: number) => {
+      calls.length = 0;
+      renderer.drawScene(target, seconds / CARD.seconds);
+      return { inked: writtenIn(calls).map(({ args }) => args[0]).filter((letter) => /[aur]/.test(String(letter))).join(""), traced: calls.filter(({ name }) => name === "strokeText").length };
+    };
+    expect(lettersAt(0.3)).toEqual({ inked: "", traced: 0 });
+    const middle = lettersAt(1.6);
+    expect(middle.inked.length).toBeGreaterThan(0);
+    expect(middle.inked.length).toBeLessThan(4);
+    expect(middle.traced).toBeGreaterThan(0);
+    expect(lettersAt(2.45).inked).toBe("aura");
+  });
+
+  it("mantém a frente em stop-motion enquanto ela está aberta", () => {
+    const { calls, renderer, target } = setup(CASES[0][1]);
+    renderer.drawScene(target, 4.4 / CARD.seconds);
+    const drawings = Array.from({ length: 120 }, (_, i) => {
+      calls.length = 0;
+      renderer.drawScene(target, (4.4 + i / 30) / CARD.seconds);
+      return calls.some(({ name }) => name === "putImageData");
+    }).filter(Boolean).length;
+    expect(drawings / 4).toBeGreaterThanOrEqual(9.5);
+    expect(drawings / 4).toBeLessThanOrEqual(12);
+    for (let i = 0; i < 48; i++) expect(variantOf(i)).not.toBe(variantOf(i + 1));
+    expect(new Set(Array.from({ length: 12 }, (_, i) => variantOf(i))).size).toBe(4);
+  });
+
+  it("solta número, arquétipo e leitura cada um no seu passo, com a imagem salva sempre firme", () => {
+    const { calls, renderer, target } = setup(CASES[0][1]);
+    renderer.drawFace(target, "front");
+    const turns = calls.filter(({ name, args }) => name === "rotate" && Math.abs(Number(args[0])) > 0 && Math.abs(Number(args[0])) <= (0.15 * Math.PI) / 180);
+    expect(turns.length).toBeGreaterThanOrEqual(9);
+    const print = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!;
+    calls.length = 0;
+    renderer.drawFace(target, "front");
+    expect(calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0]).toBe(print.args[0]);
   });
 
   it("fecha o ciclo do vídeo sem salto", () => {
@@ -305,7 +362,7 @@ describe("fontes do card", () => {
     expect(requests.map(([font]) => font.split(" 100px")[0])).toEqual(["normal 400", "normal 500", "italic 400"]);
     expect(requests[0][1]).toContain(input.aura.symbols.number);
     expect(requests[0][1]).toContain("Canção nº 11");
-    expect(requests[1][1]).toContain("AURA · LEITURA");
+    expect(requests[1][1]).toMatch(/^[IVX]+ 01 02 03$/);
     expect(requests[2][1]).toContain(input.aura.symbols.reading);
     expect(requests[2][1]).toContain("Lô Borges");
     expect(cardTexts(input).medium).toBe(cardTexts(input).medium.toUpperCase());

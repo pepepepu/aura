@@ -41,8 +41,10 @@ const TAU = Math.PI * 2;
 const FILM_RATE = 24;
 const HOLDS = [2, 2, 3, 2, 2, 3];
 const HOLD_TICKS = HOLDS.reduce((sum, hold) => sum + hold, 0);
-const APPROACH_SECONDS = 1.3;
-const FUSE_SECONDS = 1.5;
+const APPROACH_SECONDS = 1.2;
+const FUSE_SECONDS = 1.35;
+const HOLD_SECONDS = 0.4;
+const CLOSED = 0.92;
 const APPROACH = 0.5;
 const LINGER = 0.12;
 const BED = 0.5;
@@ -50,7 +52,7 @@ const CENTER = 0.42;
 const REGISTER = 1.5;
 const SEGMENTS = 72;
 const PRESSURE_SPAN = 9;
-export const INTERLUDE_SECONDS = APPROACH_SECONDS + FUSE_SECONDS;
+export const INTERLUDE_SECONDS = APPROACH_SECONDS + FUSE_SECONDS + HOLD_SECONDS;
 export const STILL_SCENE = { time: APPROACH_SECONDS, readyAt: null };
 
 const STAGE = [
@@ -91,7 +93,8 @@ export function gatherAt(time: number, readyAt: number | null): number {
   return mix(approachAt(from), 1, ease((time - from) / FUSE_SECONDS));
 }
 
-export const fusedAt = (readyAt: number) => Math.max(APPROACH_SECONDS, readyAt) + FUSE_SECONDS;
+export const fusedAt = (readyAt: number) => Math.max(APPROACH_SECONDS, readyAt) + FUSE_SECONDS + HOLD_SECONDS;
+export const pulseAt = (time: number, readyAt: number | null) => (readyAt === null ? 1 : 1 + 0.03 * Math.sin(Math.PI * clamp((time - fusedAt(readyAt) + HOLD_SECONDS) / HOLD_SECONDS)));
 
 const stageOf = (bodies: number) => STAGE[Math.max(1, Math.min(STAGE.length, bodies)) - 1];
 const dice = (index: number, name: string) => seeded(hashString(`quadro:${name}:${index}`));
@@ -171,11 +174,12 @@ export function blendAura(aura: PreparedAura, from: PreparedAura, share: number)
 
 export function ringsAt(bodies: number, gather: number, time: number): Ring[] {
   const { start } = stageOf(bodies);
-  const sweep = TAU * mix(0.22, 1, ease(gather));
+  const closed = ease(gather / CLOSED);
+  const sweep = TAU * mix(0.22, 1, closed);
   if (bodies < 2) {
     return [
-      { x: 0, y: 0, radius: mix(1.22, 1, gather), start: start + time * 0.5, sweep },
-      { x: 0, y: 0, radius: mix(0.66, 0.94, gather), start: start + Math.PI - time * 0.35, sweep: sweep * 0.7 },
+      { x: 0, y: 0, radius: mix(1.22, 1, closed), start: start + time * 0.5, sweep },
+      { x: 0, y: 0, radius: mix(0.66, 1, closed), start: start + Math.PI - time * 0.35, sweep },
     ];
   }
   const { turns } = stageOf(bodies);
@@ -238,14 +242,15 @@ export function createInterludeRenderer(createCanvas?: () => HTMLCanvasElement):
         light.draw(ctx, { width, height, time: STILL_TIME + stop.index * 0.21 * (1 - 0.8 * ease(gather)), signal: null, grainTime: (stop.index + 0.5) / 12, grainSize: Math.max(1, Math.round(ratio * 0.8)) });
       }
       const shift = registerAt(stop.index);
-      const random = dice(stop.index, "traço");
+      const strand = () => dice(stop.index, "traço");
+      const shared = strand();
       ctx.save();
       ctx.translate(shift.x * ratio, shift.y * ratio);
       ctx.strokeStyle = ink;
       ctx.lineCap = "round";
-      const unit = Math.min(width * 0.36, height * 0.2);
+      const unit = Math.min(width * 0.36, height * 0.2) * pulseAt(stop.time, readyAt);
       const center = { x: width / 2, y: height * CENTER };
-      for (const ring of ringsAt(bodies, gather, stop.time)) etchRing(ctx, ring, center, unit, ratio, random);
+      for (const ring of ringsAt(bodies, gather, stop.time)) etchRing(ctx, ring, center, unit, ratio, bodies < 2 ? strand() : shared);
       ctx.restore();
     },
     dispose: () => light.dispose(),

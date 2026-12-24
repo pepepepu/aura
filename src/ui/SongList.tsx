@@ -10,7 +10,7 @@ interface SongListProps {
 
 export function SongList({ songs, slots, onPick }: SongListProps) {
   return (
-    <ul className="song-list" data-part={`list:${songs.length}:${songs[0]?.id ?? ""}`}>
+    <ul className="song-list" data-part={`list:${songs.map(({ id }) => id).join()}`}>
       {songs.map((song) => {
         const slot = slots?.findIndex((chosen) => chosen?.id === song.id) ?? -1;
         return (

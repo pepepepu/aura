@@ -248,6 +248,6 @@ describe("janela de compartilhamento", () => {
     expect(markup).not.toContain("Verso");
     const done = renderToStaticMarkup(<ShareActions state={{ ...state, phase: "rest", videoUrl: "blob:1" }} flow={makeFlow()} ready shares />);
     expect(done).toContain("Salvar / Compartilhar");
-    expect(done).toContain("MP4 · 8,5 s · sem som");
+    expect(done).toContain("MP4 · 9,4 s · sem som");
   });
 });

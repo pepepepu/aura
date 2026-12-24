@@ -284,6 +284,24 @@ img {
   text-shadow: var(--halation);
 }
 
+.home-return {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+
+.home-return:disabled {
+  cursor: default;
+}
+
 .home-mark span {
   display: inline-block;
   padding-right: 0.045em;
@@ -460,6 +478,19 @@ img {
   scrollbar-width: none;
   -webkit-mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 26px), transparent);
   mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 26px), transparent);
+}
+
+.home-sheet[data-list] .suggestions {
+  justify-content: flex-start;
+  margin-left: -6px;
+}
+
+.song-cover {
+  transition: opacity 0.2s ease;
+}
+
+.home-results[aria-busy="true"] .song-cover {
+  opacity: 0.55;
 }
 
 .suggestions {
@@ -944,24 +975,6 @@ img {
   --size: min(48cqw, 44cqh, 400px);
 }
 
-.omen-head {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  width: min(100%, 470px);
-  white-space: nowrap;
-}
-
-.omen-head span:last-child {
-  margin-right: -0.24em;
-}
-
-.omen-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--hairline);
-}
-
 .omen-figure {
   position: relative;
   margin-top: var(--gap);
@@ -1028,16 +1041,16 @@ img {
   background: var(--ink-soft);
 }
 
-.omen-margin {
-  display: none;
-}
-
 .omen-number {
   font-size: var(--size);
   line-height: 0.76;
   letter-spacing: -0.055em;
   padding: 0.03em 0.055em 0.04em 0;
   text-shadow: var(--halation);
+}
+
+.woven {
+  display: block;
 }
 
 .omen-title {
@@ -1238,12 +1251,6 @@ img {
 }
 
 @media (max-width: 360px) {
-  .omen[data-kind="synastry"] .omen-head {
-    gap: 8px;
-    font-size: 11px;
-    letter-spacing: 0.16em;
-  }
-
   .home .mode-switch {
     gap: 20px;
   }
@@ -1474,40 +1481,10 @@ img {
   }
 }
 
-@media (min-width: 1000px) and (min-height: 560px) {
-  .omen-margin {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 100cqw;
-    display: flex;
-    justify-content: space-between;
-    translate: -50% -50%;
-  }
-
-  .omen-margin span {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-
-  .omen-margin span:first-child::after,
-  .omen-margin span:last-child::before {
-    content: "";
-    width: clamp(32px, 7vw, 110px);
-    height: 1px;
-    background: var(--hairline);
-  }
-}
-
 @media (max-width: 420px) {
   .micro {
     font-size: 12px;
     letter-spacing: 0.22em;
-  }
-
-  .omen-head {
-    gap: 12px;
   }
 
   .top-actions {

@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import type { Song } from "../core/song";
-import { homeStore, isSearching, SLOT_NAMES, trayPath, useHome, type HomeMode, type HomeStore } from "../services/home";
+import { abandons, homeStore, SLOT_NAMES, trayPath, useHome, type HomeMode, type HomeStore } from "../services/home";
 import { createHomeMotion, type HomeMotion } from "../ui/homeMotion";
 import { Star } from "../ui/Engraving";
 import { IconClose, IconSearch } from "../ui/Icons";
@@ -23,14 +23,14 @@ interface SearchProps {
 const SUGGESTIONS = ["Tribalistas", "Milton Nascimento", "Radiohead", "Daft Punk", "Rosalía"];
 
 export function Search({ onPick, store = homeStore }: SearchProps) {
-  const { mode, query, status, results, slots, notice } = useHome(store);
+  const { mode, active: searching, query, status, results, slots, notice } = useHome(store);
   const [arrival] = useState(() => (store.visit.entered ? "settled" : "enter"));
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
   const rootRef = useRef<HTMLElement>(null);
   const ghostsRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HomeMotion | null>(null);
-  const searching = isSearching({ query });
+  const heldRef = useRef(false);
   const gathering = mode !== "track";
   const nextSlot = slots.indexOf(null);
 
@@ -60,7 +60,10 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
 
   useEffect(() => {
     store.visit.entered = true;
-    return store.dismissNotice;
+    return () => {
+      store.dismissNotice();
+      if (store.getState().query.trim() === "") store.leave();
+    };
   }, [store]);
 
   const pick = (song: Song, button: HTMLButtonElement) => {
@@ -78,25 +81,63 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    inputRef.current?.blur();
+    if (query.trim()) inputRef.current?.blur();
   };
 
   const clear = () => {
+    if (!query) {
+      store.leave();
+      return;
+    }
     store.setQuery("");
     inputRef.current?.focus();
+  };
+
+  const suggest = (name: string) => {
+    store.setQuery(name);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !searching) return;
+    event.preventDefault();
+    if (query) store.setQuery("");
+    else store.leave();
+  };
+
+  const drift = ({ relatedTarget }: FocusEvent) => {
+    const held = heldRef.current || (relatedTarget instanceof Node && rootRef.current!.contains(relatedTarget));
+    if (abandons(store.getState(), { held, focused: document.hasFocus() })) store.leave();
   };
 
   const announcement = status === "ready" ? `${results.length} ${results.length === 1 ? "música encontrada" : "músicas encontradas"}` : "";
   const label = !gathering || nextSlot < 0 ? "Busque uma música" : mode === "ritual" ? `Busque a música do ${SLOT_NAMES[nextSlot].toLowerCase()}` : `Busque a ${["primeira", "segunda"][nextSlot]} música`;
 
   return (
-    <main ref={rootRef} className="home" data-view={searching ? "results" : "welcome"} data-mode={mode} data-arrival={arrival}>
+    <main
+      ref={rootRef}
+      className="home"
+      data-view={searching ? "results" : "welcome"}
+      data-mode={mode}
+      data-arrival={arrival}
+      onPointerDown={(event) => {
+        heldRef.current = event.target instanceof Element && event.target.closest("button, a, input, .home-form") !== null;
+      }}
+      onPointerUp={() => {
+        heldRef.current = false;
+      }}
+      onPointerCancel={() => {
+        heldRef.current = false;
+      }}
+    >
       <div ref={ghostsRef} className="home-ghosts" aria-hidden="true" />
 
       <div className="home-top" data-block="">
         <header className="home-head">
           <h1 className="home-mark">
-            <span data-move="mark">aura</span>
+            <button type="button" className="home-return" disabled={!searching} aria-label={searching ? "aura, voltar ao início" : "aura"} onClick={store.leave}>
+              <span data-move="mark">aura</span>
+            </button>
           </h1>
           {!searching && (
             <span className="home-seal" data-part="seal" aria-hidden="true">
@@ -123,9 +164,11 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="search"
+            onKeyDown={escape}
+            onBlur={drift}
           />
-          {query && (
-            <button type="button" className="home-clear" aria-label="Limpar busca" onClick={clear}>
+          {searching && (
+            <button type="button" className="home-clear" aria-label={query ? "Limpar busca" : "Sair da busca"} onClick={clear}>
               <IconClose />
             </button>
           )}
@@ -136,7 +179,7 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
         <section
           ref={resultsRef}
           className="home-results"
-          aria-label={searching ? "Resultados" : "Sugestões"}
+          aria-label={results.length ? "Resultados" : "Sugestões"}
           aria-busy={status === "loading"}
           onScroll={(event) => {
             store.visit.scroll = event.currentTarget.scrollTop;
@@ -145,11 +188,11 @@ export function Search({ onPick, store = homeStore }: SearchProps) {
           <p className="sr-only" role="status">
             {announcement}
           </p>
-          {!searching && (
+          {!query.trim() && (
             <ul className="suggestions" data-part="suggestions">
               {SUGGESTIONS.map((name) => (
                 <li key={name} data-item="">
-                  <button type="button" className="suggestion" onClick={() => store.setQuery(name)}>
+                  <button type="button" className="suggestion" onClick={() => suggest(name)}>
                     <span>{name}</span>
                   </button>
                 </li>

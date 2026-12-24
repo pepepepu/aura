@@ -13,6 +13,7 @@ export type AddResult = "added" | "duplicate" | "full";
 
 export interface HomeState {
   mode: HomeMode;
+  active: boolean;
   query: string;
   status: SearchStatus;
   results: Song[];
@@ -41,6 +42,8 @@ const emptySlots = (size: number): Slots => new Array<Song | null>(size).fill(nu
 
 export const isSearching = ({ query }: Pick<HomeState, "query">) => query.trim().length >= MIN_QUERY;
 
+export const abandons = ({ active, query }: Pick<HomeState, "active" | "query">, { held, focused }: { held: boolean; focused: boolean }) => active && query.trim() === "" && !held && focused;
+
 export function trayPath(slots: readonly (Song | null)[]): string | null {
   if (slots.includes(null)) return null;
   const ids = slots.map((song) => song!.id);
@@ -54,6 +57,7 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
   const trays = { synastry: emptySlots(SYNASTRY_SIZE), ritual: emptySlots(RITUAL_SIZE) };
   let state: HomeState = {
     mode: "track",
+    active: false,
     query: "",
     status: "idle",
     results: [],
@@ -75,10 +79,10 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
 
   const quiet = new Map<string, AuraField>([["track", HOME_FIELD]]);
 
-  const currentField = ({ mode, slots, query }: Pick<HomeState, "mode" | "slots" | "query">): AuraField => {
+  const currentField = ({ mode, slots, active }: Pick<HomeState, "mode" | "slots" | "active">): AuraField => {
     const ritual = mode !== "track";
     const seats = slots.length;
-    const searching = isSearching({ query });
+    const searching = active;
     const covers = slots.flatMap((song, slot): SlottedCover[] => {
       const palette = ritual && song ? palettes.get(song.id) : undefined;
       return song && palette ? [{ id: song.id, palette, slot }] : [];
@@ -132,13 +136,14 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
     },
     setQuery(query: string) {
       const changed = query.trim() !== state.query.trim();
-      const turned = isSearching({ query }) !== isSearching(state);
-      update({ query, notice: null, field: turned ? currentField({ ...state, query }) : state.field });
+      const active = state.active || query.trim() !== "";
+      update({ query, active, notice: null, field: active === state.active ? state.field : currentField({ ...state, active }) });
       if (!changed) return;
       cancelSearch();
       if (!isSearching(state)) {
-        visit.scroll = 0;
-        update({ results: [], status: "idle" });
+        const blank = query.trim() === "";
+        if (blank) visit.scroll = 0;
+        update({ results: blank ? [] : state.results, status: "idle" });
         return;
       }
       update({ status: "loading" });
@@ -146,6 +151,12 @@ export function createHomeStore({ search, readPalette }: HomeDependencies) {
         timer = null;
         void runSearch(query.trim());
       }, SEARCH_DELAY_MS);
+    },
+    leave() {
+      if (!state.active) return;
+      cancelSearch();
+      visit.scroll = 0;
+      update({ active: false, query: "", results: [], status: "idle", notice: null, field: currentField({ ...state, active: false }) });
     },
     retry() {
       if (!isSearching(state)) return;

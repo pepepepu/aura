@@ -10,7 +10,8 @@ import { HOME_COLORS } from "../src/core/homeColors";
 import { paletteFromPixels, type Palette } from "../src/core/palette";
 import type { Song } from "../src/core/song";
 import { Search } from "../src/pages/Search";
-import { createHomeStore, isSearching, trayPath, type HomeStore } from "../src/services/home";
+import { refines } from "../src/ui/homeMotion";
+import { abandons, createHomeStore, isSearching, trayPath, type HomeStore } from "../src/services/home";
 
 const css = readFileSync(new URL("../src/styles/aura.css", import.meta.url), "utf8");
 
@@ -116,6 +117,71 @@ describe("busca", () => {
     store.retry();
     await settle();
     expect(store.getState().status).toBe("ready");
+  });
+
+  it("continua ancorada ao apagar até uma letra ou nenhuma", async () => {
+    expect(render()).toContain('data-view="welcome"');
+    store.setQuery("a");
+    expect(render()).toContain('data-view="results"');
+    store.setQuery("aura");
+    await settle();
+    store.setQuery("a");
+    expect(store.getState()).toMatchObject({ active: true, status: "idle", results: SONGS });
+    expect(render()).toContain('data-view="results"');
+    store.setQuery("");
+    const blank = render();
+    expect(blank).toContain('data-view="results"');
+    expect(blank).toContain("Milton Nascimento");
+    expect(blank).toContain('aria-label="Sair da busca"');
+    expect(blank).not.toContain('class="home-seal"');
+  });
+
+  it("só volta ao início por uma ação explícita", async () => {
+    store.setQuery("aura");
+    await settle();
+    expect(render()).toContain('aria-label="aura, voltar ao início"');
+    store.leave();
+    expect(store.getState()).toMatchObject({ active: false, query: "", results: [], status: "idle", field: HOME_FIELD });
+    expect(render()).toContain('data-view="welcome"');
+    const empty = { active: true, query: " " };
+    expect(abandons(empty, { held: false, focused: true })).toBe(true);
+    expect(abandons(empty, { held: true, focused: true })).toBe(false);
+    expect(abandons(empty, { held: false, focused: false })).toBe(false);
+    expect(abandons({ active: true, query: "a" }, { held: false, focused: true })).toBe(false);
+    expect(abandons({ active: false, query: "" }, { held: false, focused: true })).toBe(false);
+  });
+
+  it("não deixa uma busca pendente reabrir a tela depois de sair", async () => {
+    store.setQuery("aura");
+    store.leave();
+    await settle();
+    expect(search).not.toHaveBeenCalled();
+    expect(store.getState()).toMatchObject({ active: false, results: [] });
+  });
+
+  it("refina só a lista: a moldura fica igual e os resultados anteriores seguem visíveis", async () => {
+    store.setQuery("aura");
+    await settle();
+    const frame = (markup: string) => markup.replace(/<link[^>]*>/g, "").replace(/<div id="home-panel".*?<\/section><\/div>/s, "").replace(/value="[^"]*"/, "").replace(/ data-busy="true"/, "");
+    const before = render();
+    store.setQuery("aura v");
+    const during = render();
+    expect(during).toContain('aria-busy="true"');
+    expect(during.match(/class="song"/g)).toHaveLength(SONGS.length);
+    search.mockResolvedValueOnce([makeSong("50")]);
+    await settle();
+    expect(render().match(/class="song"/g)).toHaveLength(1);
+    expect(frame(during)).toBe(frame(before));
+    expect(frame(render())).toBe(frame(before));
+    expect(css).toMatch(/\.home-results\[aria-busy="true"\] \.song-cover \{\s*opacity: 0\.55/);
+  });
+
+  it("reconhece quando só a lista mudou", () => {
+    expect(refines("results:track", "results:track", ["list:1,2", "list:3", "note:loading", "mark:1:0"])).toBe(true);
+    expect(refines("results:track", "results:track", ["suggestions"])).toBe(true);
+    expect(refines("welcome:track", "results:track", ["list:1"])).toBe(false);
+    expect(refines("results:track", "results:ritual", ["list:1"])).toBe(false);
+    expect(refines("results:ritual", "results:ritual", ["cover:0:11"])).toBe(false);
   });
 
   it("volta às sugestões quando o termo é apagado", async () => {
@@ -236,16 +302,16 @@ describe("ritual", () => {
     expect(store.getState().field).toBe(altar);
   });
 
-  it("recolhe a luz durante a busca e a devolve ao limpar", () => {
+  it("recolhe a luz ao abrir a busca e a devolve só ao sair", () => {
     store.setQuery("a");
-    expect(store.getState().field).toBe(HOME_FIELD);
-    store.setQuery("aura");
     const searching = store.getState().field;
     expect(searching.motion.glow).toBeLessThan(HOME_FIELD.motion.glow);
     expect(searching.layers.map((layer) => layer.key)).toEqual(HOME_FIELD.layers.map((layer) => layer.key));
     store.setQuery("aura viva");
     expect(store.getState().field).toBe(searching);
     store.setQuery("");
+    expect(store.getState().field).toBe(searching);
+    store.leave();
     expect(store.getState().field).toBe(HOME_FIELD);
   });
 
@@ -358,7 +424,7 @@ describe("acessibilidade", () => {
     expect(render()).not.toContain("Revelar aura");
     store.add(SONGS[1]);
     store.add(SONGS[2]);
-    expect(render()).not.toContain("disabled");
+    expect(render()).not.toMatch(/reveal-button[^>]*disabled/);
     expect(render()).toMatch(/<button[^>]*class="reveal-button"[^>]*><span class="reveal-label">Revelar aura →/);
     expect(render()).not.toContain("3 / 3");
   });

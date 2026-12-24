@@ -1,11 +1,12 @@
 import type { AuraField } from "./aura";
 import { createAuraRenderer, GRAIN_TILE, paintFilm, prepareAura, STILL_TIME, type AudioSignal, type PreparedAura } from "./auraRender";
-import { CARD, COLOPHON, FACES, fontOf, FOOT, HEAD, INDEX, INNER, layoutFront, MARGIN, MARK, measure, MICRO, NUMERAL, SEAL, shorten, TITLE_LEADING, write, type CardFace, type CardText, type Face, type FrontLayout } from "./cardLayout";
+import { CARD, COLOPHON, FACES, fontOf, CROWN, FOOT, INDEX, INNER, layoutFront, MARGIN, MARK, measure, NUMERAL, SEAL, shorten, TITLE_LEADING, write, type CardFace, type CardText, type Face, type FrontLayout } from "./cardLayout";
 import { hexToRgb } from "./color";
 import { ENGRAVING, engravingOf, STAR, VERSO, versoOf, type Stroke } from "./engraving";
 import { hashString, seeded } from "./hash";
 import { blendAura, etchRing, gatherAt, INTERLUDE_SECONDS, registerAt, ringsAt, stageAura, stopFrame, type StopFrame } from "./interludeRender";
 import { plateOf } from "./plate";
+import { weaveAt, type Weave } from "./weave";
 
 export interface CardInput extends CardText {
   covers: readonly (ImageData | null)[];
@@ -15,6 +16,7 @@ export interface CardInput extends CardText {
 export interface CardTools {
   createCanvas: () => HTMLCanvasElement;
   createPath: (d: string) => Path2D;
+  measurePath: (d: string) => number;
 }
 
 export interface CardRenderer {
@@ -30,15 +32,19 @@ const CENTER = CARD.width / 2;
 const FILM_OPACITY = 0.085;
 const LOOP_SPAN = 8;
 const BREATHS = 3;
+const VARIANTS = [0, 1, 2, 3, 1, 0, 3, 2, 0, 2, 1, 3];
 const TAU = Math.PI * 2;
 const DETAIL = 9_000;
 const GROUND_DETAIL = 1_600;
-const GRAIN_SHEETS = 3;
+const GRAIN_SHEETS = 4;
 const GRAIN_RATE = 12;
 const LEAF = { dip: 0.16, distance: 3_600, slices: 40 };
-const TURN = { out: 2.5, outSeconds: 1, home: 7.6, homeSeconds: 0.9 };
+const TURN = { out: 3.3, outSeconds: 1, home: 8.5, homeSeconds: 0.9 };
 const HAZE = 0.5;
-const ACT_SECONDS = 2.45;
+const ACT_SECONDS = 2.6;
+const STROKE_SHARE = 0.4;
+const NAME_SPAN = { from: 0.3, letter: 0.32, step: 0.12 };
+const OUTLINE = 420;
 const VERSO_LINE = 0.62;
 const RING_REACH = [1, 1.28, 1.12];
 export const STILL_PROGRESS = 0.6;
@@ -112,12 +118,27 @@ const anchorOf = (face: CardFace, progress: number) => {
   return time / CARD.seconds;
 };
 
-export function actAt(progress: number): { gather: number; stop: StopFrame } {
+export interface Act {
+  gather: number;
+  form: number;
+  stop: StopFrame;
+}
+
+export function actAt(progress: number): Act {
   const time = wrapped(progress);
   const { index, time: at } = stopFrame(time);
   const played = time >= TURN.home ? 0 : Math.min(ACT_SECONDS, at);
-  return { gather: gatherAt((played / ACT_SECONDS) * INTERLUDE_SECONDS, 0), stop: { index, time: played } };
+  const share = played / ACT_SECONDS;
+  return { gather: gatherAt(share * INTERLUDE_SECONDS, 0), form: share, stop: { index, time: played } };
 }
+
+const span = (value: number) => Math.max(0, Math.min(1, value));
+
+export const strokeForm = (form: number, order: number, count: number) => span((form - (1 - STROKE_SHARE) * (order / Math.max(1, count - 1))) / STROKE_SHARE);
+
+export const letterForm = (form: number, index: number) => span((form - NAME_SPAN.from - NAME_SPAN.step * index) / NAME_SPAN.letter);
+
+export const variantOf = (index: number) => VARIANTS[((index % VARIANTS.length) + VARIANTS.length) % VARIANTS.length];
 
 export function sheenOf(angle: number): { color: string; amount: number } {
   const lean = Math.sin(angle);
@@ -126,8 +147,15 @@ export function sheenOf(angle: number): { color: string; amount: number } {
 
 const createDomCanvas = () => document.createElement("canvas");
 const createDomPath = (d: string) => new Path2D(d);
+const measureDomPath = (d: string) => {
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  return path.getTotalLength();
+};
+const piecesOf = (d: string) => d.match(/M[^M]+/g) ?? [d];
+const reachOf = ({ x = 0, y = 0 }: Stroke, order: number, count: number) => (x || y ? Math.hypot(x, y) / 1000 : 1 - order / count);
 
-export function createCardRenderer({ aura, songs, covers, hues: given }: CardInput, { createCanvas = createDomCanvas, createPath = createDomPath }: Partial<CardTools> = {}): CardRenderer {
+export function createCardRenderer({ aura, songs, covers, hues: given }: CardInput, { createCanvas = createDomCanvas, createPath = createDomPath, measurePath = measureDomPath }: Partial<CardTools> = {}): CardRenderer {
   const { field, symbols } = aura;
   const plate = plateOf(aura);
   const fields = { front: field, back: backFieldOf(field) };
@@ -139,13 +167,17 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const haze = (lit.front.layers[field.layers.findIndex(({ role }) => role === "veil")] ?? lit.front.layers[0]).color;
   const aside = createAuraRenderer(around, createCanvas);
   const hues = given?.length === songs.length ? given : songs.map((_, i) => (field.layers.find(({ track }) => track === i) ?? field.layers[0]).color);
-  const ornament = versoOf(plate).map((stroke) => ({ ...stroke, path: createPath(stroke.d) }));
+  const ornament = versoOf(plate).map((stroke, order, all) => ({
+    ...stroke,
+    path: createPath(stroke.d),
+    pieces: stroke.star ? [] : piecesOf(stroke.d).map((d) => ({ path: createPath(d), length: measurePath(d) })),
+    reach: reachOf(stroke, order, all.length),
+  }));
+  const queue = ornament.slice(1).sort((a, b) => a.reach - b.reach);
   const strokes = engravingOf(plate).map((stroke) => ({ ...stroke, path: createPath(stroke.d) }));
   const star = createPath(STAR);
   const owned: HTMLCanvasElement[] = [];
   let printed = 0;
-  let pivot = 0.4;
-  let band = [0, 1];
   let pressed = "";
   let surrounded = "";
 
@@ -157,7 +189,6 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     return canvas;
   };
 
-  const prints = { front: own(), back: own() };
   const etching = own();
   const leaf = own();
   const behind = own();
@@ -210,13 +241,14 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     return ctx;
   };
 
-  const paintHead = (ctx: Context) => {
-    const left = write(ink(ctx, true), plate.heading.toUpperCase(), MARGIN, HEAD, MICRO);
-    const right = write(ctx, plate.field.toUpperCase(), CARD.width - MARGIN, HEAD, MICRO, "right");
-    rule(ctx, HEAD - MICRO.size * 0.32, MARGIN + left + 36, INNER - left - right - 72);
-  };
+  const woven = (name: string, variant: number): Weave => (variant ? weaveAt(name, variant) : { x: 0, y: 0, turn: 0 });
 
-  const engrave = (ctx: Context, drawing: (Stroke & { path: Path2D })[], middle: number, unit: number, opacity: number) => {
+  const grainOn = (ctx: Context, face: CardFace, width: number, height: number, index: number) =>
+    lights[face].grain(ctx, { width, height, grainTime: (index + 0.5) / GRAIN_RATE, grainSize: Math.max(1, Math.round((PIXEL * 0.8 * width) / CARD.width)) });
+
+  const engrave = (ctx: Context, drawing: (Stroke & { path: Path2D })[], middle: number, unit: number, opacity: number, variant = 0) => {
+    const random = seeded(hashString(`gravura:${variant}`));
+    const loose = (amount: number) => (variant ? (random() - 0.5) * 2 * amount : 0);
     ctx.strokeStyle = ctx.fillStyle = field.ink;
     ctx.globalAlpha = opacity;
     ctx.save();
@@ -224,11 +256,11 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.scale(unit, unit);
     for (const { path, star: filled, drop = 0, turn = 0, x = 0, y = 0, scale: size = 1 } of drawing) {
       ctx.save();
-      ctx.translate(0, drop);
-      ctx.rotate((turn * Math.PI) / 180);
+      ctx.translate((loose(0.6) * PIXEL) / unit, drop + (loose(0.6) * PIXEL) / unit);
+      ctx.rotate(((turn + loose(0.12)) * Math.PI) / 180);
       ctx.translate(x, y);
       ctx.scale(size, size);
-      ctx.lineWidth = (ENGRAVING.line * PIXEL) / (unit * size);
+      ctx.lineWidth = (ENGRAVING.line * PIXEL * (1 + loose(0.22))) / (unit * size);
       if (filled) ctx.fill(path);
       else ctx.stroke(path);
       ctx.restore();
@@ -237,13 +269,15 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.globalAlpha = 1;
   };
 
-  const paintEtching = ({ middle, reach, radius, end, rule: floor }: FrontLayout, width: number) => {
+  const paintEtching = ({ middle, reach, radius, end, rule: floor }: FrontLayout, width: number, variant: number) => {
     const ctx = paper(etching, width);
-    pivot = middle / CARD.height;
-    band = [(HEAD + 24) / CARD.height, (floor - 28) / CARD.height];
-    engrave(ctx, strokes, middle, radius / ENGRAVING.radius, ENGRAVING.opacity);
+    const lean = woven("gravura", variant);
+    ctx.save();
+    ctx.translate(lean.x * PIXEL, lean.y * PIXEL);
+    engrave(ctx, strokes, middle, radius / ENGRAVING.radius, ENGRAVING.opacity, variant);
+    ctx.restore();
     ctx.globalCompositeOperation = "destination-in";
-    const upper = ctx.createLinearGradient(0, HEAD + 26, 0, HEAD + 60);
+    const upper = ctx.createLinearGradient(0, CROWN - 40, 0, CROWN + 20);
     upper.addColorStop(0, "rgba(0, 0, 0, 0)");
     upper.addColorStop(1, "rgba(0, 0, 0, 1)");
     ctx.fillStyle = upper;
@@ -294,12 +328,35 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     });
   };
 
-  const paintFront = (width: number) => {
-    const ctx = paper(prints.front, width);
+  const loosen = (ctx: Context, name: string, variant: number, y: number, draw: () => void) => {
+    const { x, y: rise, turn } = woven(name, variant);
+    ctx.save();
+    ctx.translate(CENTER + x * PIXEL, y + rise * PIXEL);
+    ctx.rotate((turn * Math.PI) / 180);
+    ctx.translate(-CENTER, -y);
+    draw();
+    ctx.restore();
+  };
+
+  const sheetFor = (face: CardFace, width: number, variant: number): Context => {
+    const ctx = paper(sheets[face][variant], width);
+    const height = sheets[face][variant].height;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    grainOn(ctx, face, width, height, variant);
+    ctx.restore();
+    return ctx;
+  };
+
+  const paintFront = (width: number, variant: number) => {
+    const ctx = sheetFor("front", width, variant);
     const scale = width / CARD.width;
     const plan = layoutFront(ctx, aura, songs.length);
-    paintEtching(plan, width);
-    paintHead(ctx);
+    paintEtching(plan, width, variant);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(etching, 0, 0);
+    ctx.restore();
 
     ctx.font = fontOf(plan.number);
     const box = ctx.measureText(symbols.number);
@@ -311,15 +368,17 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       [field.ink, 0.007, 0],
     ];
     ink(ctx);
-    for (const [color, blur, drop] of halo) {
-      ctx.shadowColor = color;
-      ctx.shadowBlur = plan.number.size * blur * scale;
-      ctx.shadowOffsetY = plan.number.size * drop * scale;
+    loosen(ctx, "numero", variant, plan.middle, () => {
+      for (const [color, blur, drop] of halo) {
+        ctx.shadowColor = color;
+        ctx.shadowBlur = plan.number.size * blur * scale;
+        ctx.shadowOffsetY = plan.number.size * drop * scale;
+        write(ctx, symbols.number, CENTER - shift, baseline, plan.number, "center");
+      }
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = ctx.shadowOffsetY = 0;
       write(ctx, symbols.number, CENTER - shift, baseline, plan.number, "center");
-    }
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = ctx.shadowOffsetY = 0;
-    write(ctx, symbols.number, CENTER - shift, baseline, plan.number, "center");
+    });
 
     ink(ctx, true);
     ctx.fillRect(CENTER - PIXEL / 2, plan.seal - 56, PIXEL, 34);
@@ -331,18 +390,31 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.fill(star);
     ctx.restore();
 
-    plan.titleLines.forEach((line, i) => write(ctx, line, CENTER, plan.titleTop + plan.title.size * (i * TITLE_LEADING + 0.8), plan.title, "center"));
-    plan.readingLines.forEach((line, i) => write(ctx, line, CENTER, plan.readingTop + plan.leading * i + plan.reading.size * 0.86, plan.reading, "center"));
+    loosen(ctx, "arquetipo", variant, plan.titleTop, () => plan.titleLines.forEach((line, i) => write(ctx, line, CENTER, plan.titleTop + plan.title.size * (i * TITLE_LEADING + 0.8), plan.title, "center")));
+    loosen(ctx, "leitura", variant, plan.readingTop, () => plan.readingLines.forEach((line, i) => write(ctx, line, CENTER, plan.readingTop + plan.leading * i + plan.reading.size * 0.86, plan.reading, "center")));
     paintSongs(ctx, plan);
     write(ink(ctx), "aura", MARGIN, FOOT, MARK);
     write(ink(ctx, true), COLOPHON, CARD.width - MARGIN, FOOT, ADDRESS, "right");
     coat(ctx);
   };
 
-  const paintBack = (width: number) => {
-    const ctx = paper(prints.back, width);
-    engrave(ctx, ornament, CARD.height / 2, 1, VERSO_LINE);
-    write(ink(ctx), "aura", CENTER, CARD.height / 2 + SEAL.size * 0.2, SEAL, "center");
+  const paintSeal = (ctx: Context, form: number) => {
+    const y = CARD.height / 2 + SEAL.size * 0.2;
+    ink(ctx).strokeStyle = field.ink;
+    ctx.lineWidth = PIXEL * 0.8;
+    write(ctx, "aura", CENTER, y, SEAL, "center", (letter, x, base, i) => {
+      const drawn = letterForm(form, i);
+      if (!drawn) return;
+      if (drawn < 1) {
+        ctx.setLineDash([OUTLINE * drawn, OUTLINE * 2]);
+        ctx.strokeText(letter, x, base);
+        ctx.setLineDash([]);
+      }
+      ctx.globalAlpha = span((drawn - 0.45) / 0.55);
+      ctx.fillText(letter, x, base);
+      ctx.globalAlpha = 1;
+    });
+    ctx.globalAlpha = span((form - 0.7) / 0.2);
     for (const turn of [0, Math.PI]) {
       ctx.save();
       ctx.translate(CENTER, CARD.height / 2);
@@ -350,26 +422,62 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       write(ink(ctx), plate.numeral, 0, -VERSO.seal, NUMERAL, "center");
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
+  };
+
+  const paintBack = (width: number, variant: number) => {
+    const ctx = sheetFor("back", width, variant);
+    engrave(ctx, ornament, CARD.height / 2, 1, VERSO_LINE, variant);
+    paintSeal(ctx, 1);
     coat(ctx);
+  };
+
+  const traceBack = (ctx: Context, width: number, form: number, variant: number) => {
+    const random = seeded(hashString(`gravura:${variant}`));
+    ctx.save();
+    ctx.scale(width / CARD.width, width / CARD.width);
+    ctx.textBaseline = "alphabetic";
+    ctx.save();
+    ctx.translate(CENTER, CARD.height / 2);
+    ctx.strokeStyle = ctx.fillStyle = field.ink;
+    ctx.globalAlpha = VERSO_LINE;
+    ctx.lineWidth = ENGRAVING.line * PIXEL;
+    ctx.stroke(ornament[0].path);
+    queue.forEach(({ path, pieces, star: filled, x = 0, y = 0, turn = 0, scale: size = 1 }, order) => {
+      const drawn = strokeForm(form, order, queue.length);
+      const jitter = [random() - 0.5, random() - 0.5, random() - 0.5];
+      if (!drawn) return;
+      ctx.save();
+      ctx.translate(x + jitter[0] * PIXEL, y + jitter[1] * PIXEL);
+      ctx.rotate((turn * Math.PI) / 180);
+      if (filled) {
+        ctx.scale(size * drawn, size * drawn);
+        ctx.fill(path);
+      } else {
+        ctx.lineWidth = ENGRAVING.line * PIXEL * (1 + jitter[2] * 0.44);
+        pieces.forEach((piece, i) => {
+          const part = span(drawn * pieces.length - i);
+          if (!part) return;
+          ctx.setLineDash(part < 1 ? [piece.length * part, piece.length * 2] : []);
+          ctx.stroke(piece.path);
+        });
+      }
+      ctx.restore();
+    });
+    ctx.restore();
+    paintSeal(ctx, form);
+    coat(ctx);
+    ctx.restore();
   };
 
   const prepare = (width: number) => {
     if (printed === width) return;
     printed = width;
-    paintFront(width);
-    paintBack(width);
-    const height = Math.round((CARD.height * width) / CARD.width);
-    const size = Math.max(1, Math.round(PIXEL * 0.8 * (width / CARD.width)));
-    for (const face of FACES) {
-      sheets[face].forEach((sheet, i) => {
-        sheet.width = width;
-        sheet.height = height;
-        const ctx = sheet.getContext("2d")!;
-        lights[face].grain(ctx, { width, height, grainTime: (i + 0.5) / GRAIN_RATE, grainSize: size });
-        ctx.drawImage(prints[face], 0, 0);
-      });
-      prints[face].width = prints[face].height = 1;
+    for (let variant = 0; variant < GRAIN_SHEETS; variant++) {
+      paintFront(width, variant);
+      paintBack(width, variant);
     }
+    etching.width = etching.height = 1;
   };
 
   const paintRings = (ctx: Context, width: number, gather: number, { index, time }: StopFrame) => {
@@ -385,48 +493,48 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.clip("evenodd");
     ctx.strokeStyle = field.ink;
     ctx.lineCap = "round";
-    for (const ring of ringsAt(bodies, gather, time)) etchRing(ctx, ring, { x: width / 2, y: middle }, unit, PIXEL * scale, random);
+    for (const ring of ringsAt(bodies, gather, time)) etchRing(ctx, ring, { x: width / 2, y: middle }, unit, PIXEL * scale, bodies < 2 ? seeded(hashString(`verso:${index}`)) : random);
     ctx.restore();
   };
 
-  const paintFace = (ctx: Context, face: CardFace, progress: number | null, width: number, act: ReturnType<typeof actAt> | null = null) => {
+  const paintFace = (ctx: Context, face: CardFace, progress: number | null, width: number, act: Act) => {
     prepare(width);
     const height = Math.round((CARD.height * width) / CARD.width);
-    const { time, sway, signal } = progress === null ? { time: STILL_TIME, sway: 0, signal: null } : loopTime(progress);
-    const frame = act ? act.stop.index : Math.floor((progress ?? 0) * CARD.seconds * GRAIN_RATE + 1e-6);
+    const { gather, form, stop } = act;
+    const variant = progress === null ? 0 : variantOf(stop.index);
+    const { time, signal } = progress === null ? { time: STILL_TIME, signal: null } : loopTime(progress);
+    const staged = face === "back" && gather < 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
-    const staged = face === "back" && act !== null;
-    if (staged) stageAura(lit.back, fields.back, hues, act.gather, act.stop, 0.5);
+    if (staged) stageAura(lit.back, fields.back, hues, gather, stop, 0.5);
     else Object.assign(lit[face], settled[face]);
-    lights[face].wash(ctx, { width, height, time: staged ? STILL_TIME + act.stop.index * 0.21 * (1 - 0.8 * act.gather) : time, signal: staged ? null : signal, detail: DETAIL });
-    const sheet = sheets[face][frame % GRAIN_SHEETS];
+    lights[face].wash(ctx, { width, height, time: face === "back" ? STILL_TIME + stop.index * 0.21 * (1 - 0.8 * gather) : time, signal: face === "back" ? null : signal, detail: DETAIL });
     if (face === "front") {
-      const angle = (ENGRAVING.turn * sway * Math.PI) / 180;
-      const growth = 1 + ENGRAVING.growth * sway;
-      const cx = width / 2;
-      const cy = height * pivot;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(angle);
-      ctx.scale(growth, growth);
-      const [from, to] = band.map((edge) => Math.round(edge * height));
-      ctx.imageSmoothingQuality = "low";
-      ctx.drawImage(etching, 0, from, width, to - from, -cx, from - cy, width, to - from);
-      ctx.restore();
-      ctx.drawImage(sheet, 0, 0);
+      ctx.drawImage(sheets.front[variant], 0, 0);
       return;
     }
-    const shift = staged ? registerAt(act.stop.index) : { x: 0, y: 0 };
+    const shift = progress === null ? { x: 0, y: 0 } : registerAt(stop.index);
     const size = (PIXEL * width) / CARD.width;
+    if (form < 1) grainOn(ctx, face, width, height, variant);
     ctx.save();
     ctx.translate(shift.x * size, shift.y * size);
-    paintRings(ctx, width, act?.gather ?? 1, act?.stop ?? { index: 0, time: 0 });
-    ctx.drawImage(sheet, 0, 0);
+    paintRings(ctx, width, gather, stop);
+    if (form < 1) traceBack(ctx, width, form, variant);
+    else ctx.drawImage(sheets.back[variant], 0, 0);
     ctx.restore();
   };
 
-  const paintAround = (width: number, height: number, share: number, lean: number, act: ReturnType<typeof actAt>) => {
+  const press = (face: CardFace, progress: number, width: number, height: number, act: Act, moment: string) => {
+    if (pressed === moment) return;
+    pressed = moment;
+    if (leaf.width !== width) {
+      leaf.width = width;
+      leaf.height = height;
+    }
+    paintFace(leaf.getContext("2d")!, face, progress, width, act);
+  };
+
+  const paintAround = (width: number, height: number, share: number, lean: number, act: Act) => {
     if (behind.width !== width) {
       behind.width = width;
       behind.height = height;
@@ -437,13 +545,22 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     blendAura(around, beneath, share);
     around.surface = around.surface.map((value, i) => value + (haze[i] - value) * HAZE * lean * lean) as PreparedAura["surface"];
     aside.wash(ctx, { width, height, time: STILL_TIME, signal: null, detail: GROUND_DETAIL });
-    lights.front.grain(ctx, { width, height, grainTime: (act.stop.index + 0.5) / GRAIN_RATE, grainSize: Math.max(1, Math.round((PIXEL * 0.8 * width) / CARD.width)) });
+    grainOn(ctx, "front", width, height, act.stop.index);
   };
 
   return {
     drawFace(canvas, face, progress = null) {
       const ctx = canvas.getContext("2d");
-      if (ctx && canvas.width && canvas.height) paintFace(ctx, face, progress, canvas.width);
+      const { width, height } = canvas;
+      if (!ctx || !width || !height) return;
+      if (progress === null) {
+        paintFace(ctx, face, null, width, { gather: 1, form: 1, stop: { index: 0, time: 0 } });
+        return;
+      }
+      const stop = stopFrame(wrapped(progress));
+      press(face, stop.time / CARD.seconds, width, height, { gather: 1, form: 1, stop }, `posto:${face}:${width}:${stop.index}`);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(leaf, 0, 0);
     },
     drawScene(canvas, progress, open = false) {
       const { width, height } = canvas;
@@ -452,21 +569,9 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       const { face, angle, share } = turnAt(progress);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
-      if (!angle && face === "front") {
-        paintFace(ctx, face, progress, width);
-        return;
-      }
       const act = actAt(progress);
-      const anchor = angle ? anchorOf(face, progress) : progress;
-      const moment = `${face}:${width}:${angle ? `giro:${anchor}` : act.stop.index}`;
-      if (pressed !== moment) {
-        pressed = moment;
-        if (leaf.width !== width) {
-          leaf.width = width;
-          leaf.height = height;
-        }
-        paintFace(leaf.getContext("2d")!, face, anchor, width, face === "back" ? actAt(anchor) : null);
-      }
+      const anchor = angle ? anchorOf(face, progress) : stopFrame(wrapped(progress)).time / CARD.seconds;
+      press(face, anchor, width, height, angle ? actAt(anchor) : act, `${face}:${width}:${angle ? `giro:${anchor}` : act.stop.index}`);
       if (!angle) {
         ctx.drawImage(leaf, 0, 0);
         return;

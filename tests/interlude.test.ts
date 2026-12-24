@@ -3,7 +3,7 @@ import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraField, typ
 import { paintAura, prepareAura, type PreparedAura } from "../src/core/auraRender";
 import { trueLight } from "../src/core/chroma";
 import { contrastRatio, hexToOklch } from "../src/core/color";
-import { blendAura, bodiesAt, createInterludeRenderer, fusedAt, gatherAt, INTERLUDE_SECONDS, poleOf, registerAt, ringsAt, stageAura, stopFrame, type InterludeScene } from "../src/core/interludeRender";
+import { blendAura, bodiesAt, createInterludeRenderer, fusedAt, gatherAt, INTERLUDE_SECONDS, poleOf, pulseAt, registerAt, ringsAt, stageAura, stopFrame, type InterludeScene } from "../src/core/interludeRender";
 import { paletteFromPixels } from "../src/core/palette";
 import { createInterlude } from "../src/ui/interlude";
 
@@ -60,7 +60,7 @@ describe("cadência de stop-motion", () => {
     expect(registerAt(1)).not.toEqual(registerAt(2));
   });
 
-  it("completa o gesto em 2,8 s quando tudo já chegou e espera o tempo real quando não", () => {
+  it("completa o gesto em até 3 s quando tudo já chegou e espera o tempo real quando não", () => {
     expect(INTERLUDE_SECONDS).toBeGreaterThanOrEqual(2.6);
     expect(INTERLUDE_SECONDS).toBeLessThanOrEqual(3);
     expect(fusedAt(0)).toBe(INTERLUDE_SECONDS);
@@ -114,6 +114,24 @@ describe("coreografia dos corpos", () => {
       expect(contrastRatio(field.ink, light)).toBeGreaterThanOrEqual(4.5);
       if (field.polarity === "deep") expect(hexToOklch(light).h > 60 && hexToOklch(light).h < 125 && hexToOklch(light).c > 0.05).toBe(false);
     }
+  });
+
+  it("fecha o círculo de uma música por inteiro e o sustenta antes de dissolver", () => {
+    const TAU = Math.PI * 2;
+    const closedAt = Array.from({ length: 400 }, (_, i) => i / 100).find((time) => gatherAt(time, 0) === 1)!;
+    expect(fusedAt(0) - closedAt).toBeGreaterThanOrEqual(0.3);
+    for (let time = closedAt; time <= fusedAt(0); time += 0.05) {
+      const rings = ringsAt(1, gatherAt(time, 0), time);
+      for (const { sweep, radius, x, y } of rings) {
+        expect(sweep).toBeCloseTo(TAU, 10);
+        expect([radius, x, y]).toEqual([1, 0, 0]);
+      }
+    }
+    expect(ringsAt(1, 0.4, 0.5).every(({ sweep }) => sweep < TAU * 0.8)).toBe(true);
+    expect(pulseAt(fusedAt(0) - 0.2, 0)).toBeGreaterThan(1.02);
+    expect(pulseAt(closedAt, 0)).toBeCloseTo(1, 1);
+    expect(pulseAt(fusedAt(0), 0)).toBeCloseTo(1, 6);
+    expect(pulseAt(1, null)).toBe(1);
   });
 
   it("fecha os traços da gravura, um por corpo", () => {
@@ -253,7 +271,7 @@ describe("motor do interlúdio", () => {
     advance(5);
     expect(onFused).not.toHaveBeenCalled();
     interlude.ready();
-    advance(1.6);
+    advance(1.85);
     expect(onFused).toHaveBeenCalledTimes(1);
   });
 

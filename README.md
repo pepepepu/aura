@@ -1,10 +1,10 @@
 <div align="center">
  
-# aura — O DNA de Cada Música
+# aura — A Luz de Cada Música
 ### **A música, por dentro.**
  
 ![Entrada](https://img.shields.io/badge/ENTRADA-PR%C3%89VIA_DE_30_S-15101F?style=for-the-badge&labelColor=15101F)
-![Saída](https://img.shields.io/badge/SA%C3%8DDA-STORY_%C2%B7_IMAGEM_%C2%B7_WALLPAPER-15101F?style=for-the-badge&labelColor=15101F)
+![Saída](https://img.shields.io/badge/SA%C3%8DDA-LEITURA_%C2%B7_CART%C3%83O_%C2%B7_V%C3%8DDEO-15101F?style=for-the-badge&labelColor=15101F)
 ![Conta](https://img.shields.io/badge/CONTA-SEM_LOGIN-15101F?style=for-the-badge&labelColor=15101F)
 ![Engine](https://img.shields.io/badge/ENGINE-WEB_AUDIO_%2B_CANVAS_2D-9FD8FF?style=for-the-badge&labelColor=15101F)
  
@@ -13,7 +13,7 @@
 [Abrir o Aura](https://aaauraaa.vercel.app) · [Portfólio](https://ippod.vercel.app)
  
 <p align="center">
-  <i>"Busque uma música e veja o DNA dela: um desenho único, feito do som, da harmonia e da forma de cada canção."</i>
+  <i>"Escolha uma música, um encontro de duas ou um ritual de três e veja a aura: o som e as cores da capa viram luz viva e uma leitura poética."</i>
 </p>
  
 </div>
@@ -22,37 +22,38 @@
  
 ## 🎧 01. SOM & FORMA // O PROJETO
  
-Visualizadores de música costumam pular junto com a batida. O **aura** faz o contrário: escuta a música e devolve **uma imagem parada** que mostra o que ela é, como uma impressão digital ou o corte de um tronco de árvore.
+Visualizadores de música costumam pular junto com a batida. O **aura** faz outra coisa: escuta a prévia, lê as cores da capa e devolve **uma lâmina**, como uma carta de oráculo. Nela há um campo de luz granulada, um número, um arquétipo e uma leitura curta.
  
-A mesma música gera sempre o mesmo desenho. Duas músicas nunca geram o mesmo.
+A mesma escolha gera sempre a mesma aura. Mude uma música, ou a ordem delas, e a aura já é outra.
  
 O projeto começou integrado ao Last.fm e ao Spotify. Quando as duas plataformas fecharam o acesso, ele foi refeito para não depender de nenhuma.
  
 ---
  
-## ⚡ 02. ANATOMIA DO DNA // FUNCIONALIDADES
+## ⚡ 02. ANATOMIA DA AURA // FUNCIONALIDADES
  
-<img src="docs/readme/telas.jpg" alt="Telas do Aura: busca em discos, o DNA se formando e o DNA pronto" width="100%" />
+<img src="docs/readme/telas.jpg" alt="Telas do Aura: a busca de um ritual, os três corpos de luz se reunindo, a aura do ritual e a aura de uma sinastria" width="100%" />
  
-* **DNA da Música:** Cada parte do desenho representa algo da canção:
-  * **Do centro para fora:** o tempo, do primeiro ao último segundo.
-  * **A volta de cada anel:** a harmonia, no ciclo de quintas.
-  * **A espessura:** a intensidade.
-  * **O tremor:** a textura e a dinâmica.
-  * **As linhas finas:** onde a música muda de parte: intro, verso, refrão, ponte.
-  * **As cores:** o tom (cromestesia de Scriabin), cada trecho e a capa.
-* **Leitura da Canção:** Tom, luz, textura e forma aparecem junto do desenho.
-* **DNA de um Álbum Inteiro:** Cada faixa ocupa a sua parte dos anéis.
-* **Compartilhamento:**
-  * **Story:** Vídeo vertical 9:16 com o DNA se formando. A música entra pelo adesivo do Instagram.
-  * **Imagem:** O DNA com o nome da música e as leituras.
-  * **Wallpaper:** Só o desenho, sem texto, para a tela do celular.
-  * **Link:** `/dna/<id>` abre o DNA para quem receber.
-* **Código no Anel Externo:** Quase invisível, ele guarda o código da música e permite que a câmera reconheça o DNA.
-* **Feito para o Celular:** Nenhuma tela rola. Tudo se ajusta à altura e à largura disponíveis, com transições em GSAP.
+* **Três Caminhos:**
+  * **Uma música:** a aura de uma única canção.
+  * **Sinastria:** o encontro de duas músicas, com uma leitura sobre a relação entre elas.
+  * **Ritual de 3:** início, centro e fim. Três músicas formam uma só aura.
+* **Anatomia da Lâmina:** Cada parte vem da música:
+  * **A luz:** as cores da capa, harmonizadas em um campo claro ou escuro.
+  * **O movimento:** o pulso, o brilho e a textura do som. Com a prévia tocando, a luz respira junto.
+  * **O número:** um entre doze, de 111 a 1212, escolhido pelo caráter sonoro.
+  * **O arquétipo e a leitura:** um nome e uma ou duas frases poéticas.
+  * **A gravura:** linhas celestes finas, que mudam com o clima da aura e com o número de músicas.
+* **Interlúdio em Stop-Motion:** Antes da revelação, um, dois ou três corpos de luz se aproximam, se entrelaçam e se fundem, com traço e grão redesenhados a cada quadro.
+* **Cartão de Tarô:** Tudo sai em 1080 × 1920, pronto para o Story:
+  * **Frente:** número, arquétipo, leitura e músicas em uma imagem só.
+  * **Verso:** uma gravura simétrica, diferente para uma, duas ou três músicas.
+  * **Vídeo:** 8,5 segundos em loop, sem som. A luz se forma no verso, a carta vira e a frente se abre.
+  * **Link:** `/musica/<id>`, `/sinastria/<ids>` e `/ritual/<ids>` abrem a mesma aura para quem receber.
+* **Feito para o Celular:** Cada tela cabe inteira na altura do aparelho, com transições em GSAP. Quem prefere menos movimento recebe a versão parada.
  
 <p align="center">
-  <img src="docs/readme/compartilhar.jpg" alt="Story e wallpaper exportados pelo Aura" width="46%" />
+  <img src="docs/readme/compartilhar.jpg" alt="Frente e verso do cartão exportado pelo Aura" width="46%" />
 </p>
  
 ---
@@ -61,22 +62,24 @@ O projeto começou integrado ao Last.fm e ao Spotify. Quando as duas plataformas
  
 | Ação | Como fazer | O que acontece |
 | :--- | :---: | :--- |
-| **Buscar** | Procurar uma música | Os resultados aparecem como discos |
-| **Revelar** | Escolher um disco | O Aura ouve a prévia e os anéis nascem do centro para fora, no ritmo da música |
-| **Ler** | Observar o DNA pronto | Tom, luz, textura e forma aparecem junto do desenho |
-| **Levar com você** | Exportar o DNA | Sai como story, imagem, wallpaper ou link |
-| **Ler um DNA** | Apontar a câmera para um story, um wallpaper ou a tela de outro celular | O Aura reconhece o código e abre aquele DNA |
+| **Escolher o caminho** | `Uma música`, `Sinastria` ou `Ritual de 3` | A bandeja e a luz da tela mudam com a escolha |
+| **Buscar** | Digitar o nome de uma música ou de um artista | Os resultados aparecem em lista, com as capas em duotone |
+| **Revelar** | Tocar na música, ou em `Revelar` com a bandeja completa | O Aura ouve as prévias enquanto os corpos de luz se fundem |
+| **Pular o interlúdio** | Clique, `Enter` ou `Espaço` | A revelação se adianta, se a análise já terminou |
+| **Ouvir** | `Ouvir` | A prévia toca e a aura se move com o som |
+| **Virar o cartão** | Tocar no cartão, ou em `Frente` e `Verso` | A carta gira e o lado visível pode ser salvo em PNG |
+| **Levar com você** | `Compartilhar` ou `Copiar link` | Sai como imagem, vídeo ou link |
  
 ---
  
 ## 🛡️ 04. PRIVACIDADE & CUIDADO TÉCNICO
  
 1. **Sem contas:** Não há cadastro, login nem chave de API.
-2. **Leitura no aparelho:** O reconhecimento pela câmera acontece todo no próprio celular.
-3. **Análise no navegador:** Volume, brilho, textura, notas, tom e modo são extraídos da prévia ali mesmo.
-4. **Motor puro e testado:** A análise de áudio (com FFT própria), o tom (Krumhansl-Schmuckler), a forma pela letra, a paleta, o contraste, o DNA e o código do anel ficam em `src/core`, sem React, cobertos por testes com Vitest.
-5. **Funções serverless como fronteira:** `api/songs.ts` (catálogo), `api/lyrics.ts` (letras, com cache) e `api/cover.ts` (capas pelo próprio domínio, para o canvas ler as cores).
-6. **Texto sempre legível:** A paleta sai da capa, e o texto mantém contraste AA.
+2. **Análise no navegador:** Volume, graves, médios, agudos, brilho, textura, pulso, tom e modo são extraídos da prévia ali mesmo.
+3. **Cartões feitos no aparelho:** As imagens e o vídeo são desenhados e gravados no próprio navegador, sem passar por nenhum servidor.
+4. **Motor puro e testado:** A análise de áudio (com FFT própria), o tom (Krumhansl-Schmuckler), a paleta, a harmonia de cores, o contraste, os símbolos e o desenho da aura e do cartão ficam em `src/core`, sem React, cobertos por testes com Vitest.
+5. **Funções serverless como fronteira:** `api/songs.ts` (catálogo), `api/lyrics.ts` (duração, quando falta no catálogo) e `api/cover.ts` (capas pelo próprio domínio, para o canvas ler as cores).
+6. **Texto sempre legível:** A tinta é calculada para cada aura e mantém contraste AA (4,5:1) sobre qualquer ponto da luz.
  
 ---
  
@@ -85,24 +88,25 @@ O projeto começou integrado ao Last.fm e ao Spotify. Quando as duas plataformas
 * **Core:** React 19 + TypeScript 5 + Vite
 * **Áudio & Imagem:** Web Audio + Canvas 2D + MediaRecorder
 * **Motion:** GSAP 3
-* **Integrações:** iTunes Search API (busca e prévias) + LRCLIB (letras sincronizadas)
+* **Integrações:** iTunes Search API (busca e prévias) + LRCLIB (duração da música, quando falta)
 * **Qualidade:** Vitest + GitHub Actions
 * **Deploy:** Vercel + Vercel Functions
  
-### Do som ao desenho
+### Do som à aura
  
 ```
 busca (iTunes Search API) ──► prévia de 30 s ──► análise no navegador
                                                   volume, brilho, textura,
-                                                  croma das 12 notas, tom e modo
-letra sincronizada (LRCLIB) ──► forma da música inteira
-                                intro, versos, refrões (linhas que se repetem),
-                                trechos instrumentais, final
-capa ──► paleta (fundo + cores vivas) ──► texto sempre com contraste AA
+                                                  pulso, tom e modo
+capa ──► paleta ──► harmonia clara ou escura ──► tinta sempre com contraste AA
                          │
                          ▼
-              DNA determinístico (src/core/dna.ts)
-              ► canvas na tela, story, vídeo e wallpaper
+              aura determinística (src/core/aura.ts)
+              uma música · sinastria · ritual de 3
+              ► número, arquétipo e leitura (src/core/symbols.ts)
+              ► campo de luz vivo em canvas (src/core/auraRender.ts)
+              ► interlúdio em stop-motion (src/core/interludeRender.ts)
+              ► cartão: frente, verso e vídeo (src/core/cardRender.ts)
 ```
  
 ### Rodando localmente
@@ -115,7 +119,7 @@ npm run dev        # app + funções de /api em http://localhost:5173
 npm test
 ```
  
-Para testar a câmera (**ler um DNA**) no celular, use `npm run dev:https` e abra o endereço `https://` que aparecer, aceitando o aviso de certificado. Os navegadores só liberam a câmera em endereços seguros.
+Para testar o compartilhamento no celular, use `npm run dev:https` e abra o endereço `https://` que aparecer, aceitando o aviso de certificado. Os navegadores só liberam o menu de compartilhar em endereços seguros.
  
 ---
  

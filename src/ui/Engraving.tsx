@@ -16,7 +16,7 @@ export function Engraving({ plate, playing }: { plate: Plate; playing: boolean }
   const strokes = useMemo(() => engravingOf(plate), [plate]);
   return (
     <div className="engraving" data-emerge="trace" aria-hidden="true">
-      <svg className="engraving-lines" data-playing={playing || undefined} data-figure={plate.figure} viewBox="-1000 -500 2000 1000" fill="none" stroke="currentColor" strokeWidth={ENGRAVING.line}>
+      <svg className="engraving-lines" data-weave="gravura" data-playing={playing || undefined} data-figure={plate.figure} viewBox="-1000 -500 2000 1000" fill="none" stroke="currentColor" strokeWidth={ENGRAVING.line}>
         {strokes.map((stroke, i) => (
           <path key={i} className={stroke.star ? "engraving-star" : undefined} d={stroke.d} transform={placeOf(stroke)} />
         ))}

@@ -13,6 +13,7 @@ import { RevealInterlude } from "../ui/RevealInterlude";
 import { ShareSheet } from "../ui/ShareSheet";
 import { TopBar } from "../ui/TopBar";
 import { TrackList } from "../ui/TrackList";
+import { weave } from "../ui/weave";
 import { useListening } from "../ui/useListening";
 
 interface ReadingProps {
@@ -70,36 +71,37 @@ function Failure({ state, copy, onRetry }: { state: AuraState; copy: PathCopy; o
   );
 }
 
-function Revealed({ aura, playing }: { aura: Aura; playing: boolean }) {
+function Revealed({ aura, playing, hushed }: { aura: Aura; playing: boolean; hushed: boolean }) {
   const plate = useMemo(() => plateOf(aura), [aura]);
   const { number, archetype, reading } = aura.symbols;
+  const omenRef = useRef<HTMLElement>(null);
+
+  useEffect(() => (hushed ? undefined : weave(omenRef.current!)), [hushed]);
+
   return (
-    <article className="omen" data-kind={aura.kind} data-digits={number.length}>
-      <p className="omen-head micro" data-emerge="">
-        <span>{plate.heading}</span>
-        <span className="omen-rule" aria-hidden="true" />
-        <span>{plate.field}</span>
-      </p>
+    <article ref={omenRef} className="omen" data-kind={aura.kind} data-digits={number.length}>
       <div className="omen-figure">
         <Engraving plate={plate} playing={playing} />
         <p className="omen-number" data-emerge="first">
-          {number}
-        </p>
-        <p className="omen-margin micro" data-emerge="trace" aria-hidden="true">
-          <span>Lâmina</span>
-          <span>{plate.numeral}</span>
+          <span className="woven" data-weave="numero">
+            {number}
+          </span>
         </p>
       </div>
       <span className="omen-seal" data-emerge="" aria-hidden="true">
         <Star className="star" />
       </span>
       <h1 className="omen-title" data-emerge="">
-        {archetype}
+        <span className="woven" data-weave="arquetipo">
+          {archetype}
+        </span>
       </h1>
       <p className="omen-text" data-emerge="">
-        {(reading.match(/[^.]+\./g) ?? [reading]).map((sentence) => (
-          <span key={sentence}>{sentence.trim()} </span>
-        ))}
+        <span className="woven" data-weave="leitura">
+          {(reading.match(/[^.]+\./g) ?? [reading]).map((sentence) => (
+            <span key={sentence}>{sentence.trim()} </span>
+          ))}
+        </span>
       </p>
     </article>
   );
@@ -178,7 +180,7 @@ export function Reading({ session = auraSession, player = preview, staged = true
           {failed ? (
             <Failure state={state} copy={copy} onRetry={session.retry} />
           ) : open && aura ? (
-            <Revealed aura={aura} playing={playing} />
+            <Revealed aura={aura} playing={playing} hushed={sharing} />
           ) : (
             <h1 className="interlude-label micro">{songs.length ? copy.waiting : "procurando"}</h1>
           )}
