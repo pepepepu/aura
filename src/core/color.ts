@@ -31,7 +31,6 @@ export function rgbToHex({ r, g, b }: RGB): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-/** Mistura duas cores. `weight` 0 devolve `a`, 1 devolve `b`. */
 export function mixHex(a: string, b: string, weight = 0.5): string {
   const ca = hexToRgb(a);
   const cb = hexToRgb(b);
@@ -43,7 +42,6 @@ export function mixHex(a: string, b: string, weight = 0.5): string {
 }
 
 function rgbToLab({ r, g, b }: RGB): Lab {
-  // sRGB → linear → XYZ (D65) → CIELAB
   const lin = [r, g, b].map((v) => {
     const s = v / 255;
     return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -58,17 +56,12 @@ function rgbToLab({ r, g, b }: RGB): Lab {
   return { l: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz) };
 }
 
-/**
- * Distância perceptual entre duas cores (CIE76, ΔE).
- * Perto de 0 = praticamente iguais; acima de ~50 = muito diferentes.
- */
 export function colorDistance(a: string, b: string): number {
   const la = rgbToLab(hexToRgb(a));
   const lb = rgbToLab(hexToRgb(b));
   return Math.sqrt((la.l - lb.l) ** 2 + (la.a - lb.a) ** 2 + (la.b - lb.b) ** 2);
 }
 
-/** Luminância relativa (WCAG), de 0 (preto) a 1 (branco). */
 export function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex);
   const [lr, lg, lb] = [r, g, b].map((v) => {
@@ -78,24 +71,10 @@ export function relativeLuminance(hex: string): number {
   return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
 }
 
-/** Cor de texto legível (quase preto ou quase branco) sobre um fundo. */
 export function readableTextColor(background: string): string {
   return relativeLuminance(background) > 0.35 ? "#141414" : "#f5f2ea";
 }
 
-/**
- * Clareia uma cor (misturando com branco) até o texto e as bordas pretas
- * ficarem legíveis sobre ela. Cores que já são claras voltam iguais.
- */
-export function lightenForInk(hex: string, minLuminance = 0.45): string {
-  let color = hex;
-  for (let weight = 0.1; relativeLuminance(color) < minLuminance && weight <= 1; weight += 0.1) {
-    color = mixHex(hex, "#ffffff", weight);
-  }
-  return color;
-}
-
-/** Contraste WCAG entre duas cores, de 1 (iguais) a 21 (preto e branco). */
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);
@@ -103,9 +82,9 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 export interface HSL {
-  h: number; // 0..360
-  s: number; // 0..1
-  l: number; // 0..1
+  h: number;
+  s: number;
+  l: number;
 }
 
 export function hexToHsl(hex: string): HSL {
@@ -136,11 +115,6 @@ export function hslToHex({ h, s, l }: HSL): string {
   return rgbToHex({ r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 });
 }
 
-/**
- * Leva uma cor para mais claro ou mais escuro, mantendo o matiz,
- * até atingir o contraste pedido com o fundo. Devolve uma cor de verdade
- * (com o mesmo tom), não um preto ou branco genérico.
- */
 export function pushToContrast(color: string, background: string, target = 4.5): string {
   if (contrastRatio(color, background) >= target) return color;
   const hsl = hexToHsl(color);
@@ -148,7 +122,6 @@ export function pushToContrast(color: string, background: string, target = 4.5):
   let best = color;
   for (let step = 1; step <= 40; step++) {
     const l = goLighter ? hsl.l + ((1 - hsl.l) * step) / 40 : hsl.l - (hsl.l * step) / 40;
-    // Perto dos extremos a saturação cai naturalmente; mantemos um pouco de cor.
     const candidate = hslToHex({ h: hsl.h, s: Math.min(1, hsl.s * 1.05), l });
     best = candidate;
     if (contrastRatio(candidate, background) >= target) return candidate;
@@ -156,11 +129,6 @@ export function pushToContrast(color: string, background: string, target = 4.5):
   return best;
 }
 
-/**
- * Cor de texto dinâmica: entre as cores candidatas (paleta da música),
- * escolhe a de maior contraste com o fundo e ajusta a luz dela até ficar
- * legível. O texto continua colorido, sem sombras nem contornos.
- */
 export function inkFor(background: string, candidates: string[], target = 4.5): string {
   const pool = candidates.length ? candidates : [readableTextColor(background)];
   const scored = pool

@@ -1,9 +1,5 @@
 import { gsap } from "gsap";
 
-/**
- * Toca a prévia enquanto o DNA se forma, com entrada e saída suaves.
- * Só começa depois de um toque da pessoa (regra dos navegadores).
- */
 export class PreviewPlayer {
   private audio: HTMLAudioElement | null = null;
 
@@ -24,14 +20,6 @@ export class PreviewPlayer {
         gsap.to(audio, { volume: 0, duration: 2.2, ease: "sine.in" });
       }
     });
-  }
-
-  get muted(): boolean {
-    return this.audio?.muted ?? false;
-  }
-
-  get playing(): boolean {
-    return Boolean(this.audio && !this.audio.paused && !this.audio.ended);
   }
 
   toggleMute(): boolean {

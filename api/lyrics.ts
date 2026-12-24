@@ -1,10 +1,11 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { LyricsPayload } from "../src/core/song.js";
 
 const LRCLIB = "https://lrclib.net/api";
 const TIMEOUT_MS = 4000;
 const HEADERS = {
-  "User-Agent": "Aura/1.0 (+https://musical-aura.vercel.app)",
-  "Lrclib-Client": "Aura (https://musical-aura.vercel.app)",
+  "User-Agent": "Aura/1.0 (+https://aurauraa.vercel.app)",
+  "Lrclib-Client": "Aura (https://aurauraa.vercel.app)",
 };
 
 export interface LrclibRecord {
@@ -14,13 +15,6 @@ export interface LrclibRecord {
   duration?: number;
   instrumental?: boolean;
   syncedLyrics?: string | null;
-}
-
-export interface LyricsPayload {
-  found: boolean;
-  instrumental: boolean;
-  duration: number | null;
-  synced: string | null;
 }
 
 export function pickRecord(records: LrclibRecord[], duration: number): LrclibRecord | null {

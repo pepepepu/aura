@@ -1,25 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import type { Album, Song } from "../src/core/song.js";
 
-export interface Song {
-  id: string;
-  title: string;
-  artist: string;
-  album: string;
-  cover: string;
-  genre: string;
-  previewUrl: string | null;
-  durationMs: number;
-  albumId: string | null;
-  track: number;
-  disc: number;
-}
-
-export interface Album {
-  id: string;
-  title: string;
-  artist: string;
-  cover: string;
-}
+type CatalogSong = Required<Song>;
 
 export interface ItunesTrack {
   wrapperType?: string;
@@ -55,7 +37,7 @@ export function mapItunesAlbum(record: ItunesTrack & { collectionName?: string }
   };
 }
 
-export function mapItunesTrack(track: ItunesTrack): Song | null {
+export function mapItunesTrack(track: ItunesTrack): CatalogSong | null {
   if (track.kind !== "song" || !track.trackId || !track.trackName) return null;
 
   return {
@@ -109,7 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const response = await fetch(url, {
-      headers: { "User-Agent": "Aura/1.0 (+https://musical-aura.vercel.app)" },
+      headers: { "User-Agent": "Aura/1.0 (+https://aurauraa.vercel.app)" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!response.ok) {
@@ -122,19 +104,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const info = (data.results ?? []).map(mapItunesAlbum).find((a): a is Album => a !== null) ?? null;
       const tracks = (data.results ?? [])
         .map(mapItunesTrack)
-        .filter((song): song is Song => song !== null && song.albumId === album)
+        .filter((song): song is CatalogSong => song !== null && song.albumId === album)
         .sort((a, b) => a.disc - b.disc || a.track - b.track);
       res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");
       return res.status(200).json({ album: info, songs: tracks });
     }
     const songs = (data.results ?? [])
       .map(mapItunesTrack)
-      .filter((song): song is Song => song !== null);
+      .filter((song): song is CatalogSong => song !== null);
 
     const ordered = ids.length
       ? ids
           .map((id) => songs.find((song) => song.id === id))
-          .filter((song): song is Song => Boolean(song))
+          .filter((song): song is CatalogSong => Boolean(song))
       : songs;
 
     res.setHeader("Cache-Control", "s-maxage=86400, stale-while-revalidate=604800");

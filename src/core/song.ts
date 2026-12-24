@@ -1,4 +1,3 @@
-/** Música como o Aura recebe de /api/songs (mesmo formato de api/songs.ts). */
 export interface Song {
   id: string;
   title: string;
@@ -18,4 +17,11 @@ export interface Album {
   title: string;
   artist: string;
   cover: string;
+}
+
+export interface LyricsPayload {
+  found: boolean;
+  instrumental: boolean;
+  duration: number | null;
+  synced: string | null;
 }

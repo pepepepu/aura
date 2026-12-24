@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://musical-aura.vercel.app/sitemap.xml
+Sitemap: https://aurauraa.vercel.app/sitemap.xml

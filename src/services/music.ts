@@ -1,4 +1,4 @@
-import type { Album, Song } from "../core/song";
+import type { Album, LyricsPayload, Song } from "../core/song";
 import { buildAlbumDna } from "../core/album";
 import { analyzeSamples, toMono, type SoundProfile } from "../core/analysis";
 import { paletteFromPixels, type Palette } from "../core/palette";
@@ -118,13 +118,6 @@ export function loadPalette(song: CoverSource): Promise<Palette> {
 
 function currentPalette(song: CoverSource): Promise<Palette> {
   return paletteCache.get(song.id)?.job ?? loadPalette(song);
-}
-
-interface LyricsPayload {
-  found: boolean;
-  instrumental: boolean;
-  duration: number | null;
-  synced: string | null;
 }
 
 async function loadLyrics(song: Song): Promise<LyricsPayload | null> {

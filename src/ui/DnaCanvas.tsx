@@ -4,14 +4,8 @@ import { drawCore, drawDna } from "../core/render";
 
 export interface DnaCanvasHandle {
   setProgress(progress: number): void;
-  canvas(): HTMLCanvasElement | null;
 }
 
-/**
- * Canvas que sempre ocupa o maior quadrado possível no espaço que recebe.
- * Anéis prontos ficam guardados num canvas de apoio; a cada quadro só o anel
- * em formação é redesenhado.
- */
 export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; className?: string; children?: ReactNode }>(function DnaCanvas({ dna, className, children }, ref) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -53,7 +47,6 @@ export const DnaCanvas = forwardRef<DnaCanvasHandle, { dna: Dna | null; classNam
       state.current.progress = progress;
       paint();
     },
-    canvas: () => canvasRef.current,
   }));
 
   useEffect(() => {
