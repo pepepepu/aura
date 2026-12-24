@@ -2,7 +2,7 @@ import { contrastRatio, hexToHsl, hslToHex, inkFor, mixHex, pushToContrast, rela
 import { FIFTHS, SCRIABIN, keyName } from "./harmony";
 import type { SoundProfile } from "./analysis";
 import { sectionAt, type Section, type SectionKind } from "./lyrics";
-import { hashString } from "./hash";
+import { hashString, seeded } from "./hash";
 import type { CodeKind } from "./code";
 
 export interface DnaSong {
@@ -38,6 +38,8 @@ export interface Reading {
   label: string;
   value: string;
 }
+
+export { seeded };
 
 export type AnalysisSource = "audio" | "seed";
 
@@ -76,17 +78,6 @@ const SECTION_ENERGY: Record<SectionKind, number> = {
   instrumental: 0.88,
   final: 0.7,
 };
-
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export interface WindowFeatures {
   rms: number;

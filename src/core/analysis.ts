@@ -22,6 +22,7 @@ export interface Bands {
 
 export interface SoundProfile {
   frames: Frame[];
+  frameRate: number;
   key: Key;
   chroma: number[];
   loudness: number;
@@ -208,6 +209,7 @@ export async function analyzeSamples(
 
   return {
     frames,
+    frameRate: sampleRate / HOP,
     key: detectKey(meanChroma),
     chroma: meanChroma,
     loudness,
