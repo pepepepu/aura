@@ -3,7 +3,7 @@ import { plateOf } from "./plate";
 
 export const CARD = { width: 1080, height: 1920, seconds: 9.4 };
 export const CARD_SAFE = { top: 104, bottom: 104 };
-export const MAT = 0.05;
+export const MAT = 0.09;
 export const COLOPHON = "aaauraaa.vercel.app";
 
 export type VideoMode = "front" | "flip";
@@ -25,8 +25,8 @@ export function sheetOf(width: number): Sheet {
   const height = Math.round((CARD.height * width) / CARD.width);
   const x = Math.round(width * MAT);
   const wide = width - x * 2;
-  const tall = Math.round((CARD.height * wide) / CARD.width);
-  return { width, height, x, y: Math.round((height - tall) / 2), wide, tall };
+  const y = Math.round((height - (CARD.height * wide) / CARD.width) / 2);
+  return { width, height, x, y, wide, tall: height - y * 2 };
 }
 
 export interface CardSong {
@@ -79,12 +79,13 @@ export const CROWN = 104;
 export const FOOT = 1804;
 
 const TITLE_WIDTH = 920;
-const READING_WIDTH = 800;
-const NUMBER = { size: 860, width: 900 };
+const READING_WIDTH = 870;
+const NUMBER = { size: 731, width: 765 };
 export const TITLE_LEADING = 1.05;
+const HALO = 1.5;
 
-export const INDEX: Face = { size: 30, weight: 500, spacing: 0.2 };
-export const MARK: Face = { size: 65, italic: true, spacing: -0.02 };
+export const INDEX: Face = { size: 32, weight: 500, spacing: 0.2 };
+export const MARK: Face = { size: 68, italic: true, spacing: -0.02 };
 export const SEAL: Face = { size: 104, italic: true, spacing: -0.02 };
 export const NUMERAL: Face = { size: 40, weight: 500, spacing: 0.2 };
 
@@ -179,9 +180,9 @@ export function shorten(ctx: Context, text: string, face: Face, limit: number): 
 
 
 const ROWS = [
-  { thumb: 148, gap: 0 },
-  { thumb: 112, gap: 17 },
-  { thumb: 95, gap: 15 },
+  { thumb: 152, gap: 0 },
+  { thumb: 116, gap: 18 },
+  { thumb: 100, gap: 16 },
 ];
 
 export function layoutFront(ctx: Context, { symbols: { number, archetype, reading } }: Aura, songs: number): FrontLayout {
@@ -195,7 +196,7 @@ export function layoutFront(ctx: Context, { symbols: { number, archetype, readin
     numeral.size *= Math.min(1, (NUMBER.width * shrink) / measure(ctx, number, numeral));
     const title: Face = { size: 138 * Math.max(0.72, shrink), spacing: -0.02 };
     if (wrap(ctx, archetype, title, TITLE_WIDTH).length > 1) title.size *= 0.96;
-    const verse: Face = { size: Math.round([50, 48, 47][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
+    const verse: Face = { size: Math.round([53, 51, 50][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
     const titleLines = wrap(ctx, archetype, title, TITLE_WIDTH);
     const readingLines = sentencesOf(reading).flatMap((sentence) => wrap(ctx, sentence, verse, READING_WIDTH));
     ctx.font = fontOf(numeral);
@@ -212,6 +213,6 @@ export function layoutFront(ctx: Context, { symbols: { number, archetype, readin
     const sealSpace = gaps.seal + spare * 0.12;
     const titleTop = middle + reach + sealSpace;
     const readingTop = titleTop + titleHeight + gaps.verse + spare * 0.06;
-    return { number: numeral, title, titleLines, middle, reach, radius: Math.min(middle - top - 4, 540), seal: middle + reach + sealSpace / 2, titleTop, reading: verse, readingLines, readingTop, leading, end: readingTop + readingHeight, rule, row, thumb };
+    return { number: numeral, title, titleLines, middle, reach, radius: Math.min(middle - top - 4, reach * HALO), seal: middle + reach + sealSpace / 2, titleTop, reading: verse, readingLines, readingTop, leading, end: readingTop + readingHeight, rule, row, thumb };
   }
 }

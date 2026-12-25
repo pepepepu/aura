@@ -70,11 +70,11 @@ const VERSO_LINE = 0.62;
 const RING_REACH = [1, 1.28, 1.12];
 export const STILL_PROGRESS = 0.6;
 
-const SONG: Face = { size: 50, spacing: 0.01 };
-const ARTIST: Face = { size: 40, italic: true, spacing: 0.01 };
-const LINE: Face = { size: 43, spacing: 0.01 };
-const NAME: Face = { size: 35, italic: true, spacing: 0.01 };
-const ADDRESS: Face = { size: 32, spacing: 0.05 };
+const SONG: Face = { size: 53, spacing: 0.01 };
+const ARTIST: Face = { size: 43, italic: true, spacing: 0.01 };
+const LINE: Face = { size: 46, spacing: 0.01 };
+const NAME: Face = { size: 38, italic: true, spacing: 0.01 };
+const ADDRESS: Face = { size: 34, spacing: 0.05 };
 
 const alpha = (hex: string, amount: number) => {
   const { r, g, b } = hexToRgb(hex);
@@ -373,7 +373,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       const room = CARD.width - MARGIN - left - number;
       if (!alone) write(ink(ctx, true), `0${i + 1}`, CARD.width - MARGIN, center + 10, INDEX, "right");
       write(ink(ctx), shorten(ctx, title, alone ? SONG : LINE, room), left, center - (alone ? 6 : 5), alone ? SONG : LINE);
-      write(ink(ctx, true), shorten(ctx, artist, alone ? ARTIST : NAME, room), left, center + (alone ? 46 : 38), alone ? ARTIST : NAME);
+      write(ink(ctx, true), shorten(ctx, artist, alone ? ARTIST : NAME, room), left, center + (alone ? 49 : 40), alone ? ARTIST : NAME);
     });
   };
 

@@ -132,10 +132,10 @@ describe("cartão de duas faces", () => {
     const { aura } = inputOf([track("11", "#143c8c")]);
     const extreme = { ...aura, symbols: { number: "1212" as const, archetype: "Constelação de Terra Vermelha", reading: "Graves e agudos dormem na mesma cama, com sol entre as folhas. Há um fio aceso entre o que você pensa e o que vem." } };
     const margin = (inside: number) => (SHEET.y + (inside * SHEET.tall) / CARD.height) / CARD.height;
-    expect(margin(CROWN)).toBeGreaterThan(0.09);
-    expect(margin(CROWN)).toBeLessThan(0.11);
-    expect(margin(CARD.height - FOOT)).toBeGreaterThan(0.09);
-    expect(margin(CARD.height - FOOT)).toBeLessThan(0.11);
+    expect(margin(CROWN)).toBeGreaterThan(0.125);
+    expect(margin(CROWN)).toBeLessThan(0.145);
+    expect(margin(CARD.height - FOOT)).toBeGreaterThan(0.125);
+    expect(margin(CARD.height - FOOT)).toBeLessThan(0.145);
     for (const subject of [aura, extreme]) {
       for (const songs of [1, 2, 3]) {
         const plan = layoutFront(ctx, subject, songs);
@@ -441,12 +441,23 @@ describe("virada do cartão", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     for (const [, input] of CASES) {
       const plan = layoutFront(ctx, input.aura, input.songs.length);
-      expect(plan.number.size).toBeLessThanOrEqual(860);
-      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(901);
+      expect(plan.number.size).toBeLessThanOrEqual(731);
+      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(766);
       expect(plan.title.size).toBeLessThanOrEqual(138);
-      expect(plan.reading.size).toBeLessThanOrEqual(50);
+      expect(plan.reading.size).toBeLessThanOrEqual(53);
       expect(plan.leading / plan.reading.size).toBeGreaterThanOrEqual(1.3);
       expect(plan.rule - plan.end).toBeGreaterThanOrEqual(56);
+    }
+  });
+
+  it("mantém a gravura na escala do número, com três ou quatro algarismos", () => {
+    const ctx = fakeCanvas([]).getContext("2d")!;
+    const [, { aura, songs }] = CASES[0];
+    for (const number of ["888", "1212"] as const) {
+      const plan = layoutFront(ctx, { ...aura, symbols: { ...aura.symbols, number } }, songs.length);
+      expect(measure(ctx, number, plan.number)).toBeLessThanOrEqual(CARD.width * 0.71);
+      expect(plan.radius / plan.reach).toBeGreaterThan(1.15);
+      expect(plan.radius / plan.reach).toBeLessThanOrEqual(1.5);
     }
   });
 
@@ -544,35 +555,35 @@ describe("passe-partout de dois gradientes", () => {
   }
 
   const rim = Array.from({ length: 48 }, (_, i) => {
-    const along = 0.06 + (0.88 * (i % 12)) / 11;
+    const along = 0.1 + (0.8 * (i % 12)) / 11;
     return [
-      { out: [along, 0.025], within: [along, 0.01] },
-      { out: [along, 0.975], within: [along, 0.99] },
-      { out: [0.025, along], within: [0.015, along] },
-      { out: [0.975, along], within: [0.985, along] },
+      { out: [along, 0.05], within: [along, 0.01] },
+      { out: [along, 0.95], within: [along, 0.99] },
+      { out: [0.05, along], within: [0.015, along] },
+      { out: [0.95, along], within: [0.985, along] },
     ][Math.floor(i / 12)];
   });
 
-  it("enquadra a carta em proporção exata, com margens de cinco por cento", () => {
-    expect(SHEET).toEqual({ width: 1080, height: 1920, x: 54, y: 96, wide: 972, tall: 1728 });
+  it("enquadra a carta em proporção exata, com margens iguais dos dois lados", () => {
+    expect(SHEET).toEqual({ width: 1080, height: 1920, x: 97, y: 172, wide: 886, tall: 1576 });
     for (const width of [540, 720, 1080]) {
       const { x, y, wide, tall, height } = sheetOf(width);
-      expect(wide / tall).toBeCloseTo(CARD.width / CARD.height, 3);
-      expect(x / width).toBeGreaterThanOrEqual(0.05);
-      expect(x / width).toBeLessThanOrEqual(0.06);
-      expect(y / height).toBeGreaterThanOrEqual(0.045);
-      expect(y / height).toBeLessThanOrEqual(0.055);
+      expect(Math.abs((wide * CARD.height) / CARD.width - tall)).toBeLessThanOrEqual(1);
+      expect(x / width).toBeGreaterThan(0.089);
+      expect(x / width).toBeLessThanOrEqual(0.1);
+      expect(y / height).toBeGreaterThan(0.08);
+      expect(y / height).toBeLessThan(0.091);
       expect(x * 2 + wide).toBe(width);
-      expect(Math.abs(y * 2 + tall - height)).toBeLessThanOrEqual(1);
+      expect(y * 2 + tall).toBe(height);
     }
   });
 
   it.each(CASES)("separa carta e fundo só pelo encontro de tons na aura %s", (_name, { aura }) => {
     for (const field of [aura.field, backFieldOf(aura.field)]) {
       const ground = groundAt(groundOf(field), 0);
-      const card = painted(openEdge(prepareAura(field), field), 97, 173, STILL_TIME);
+      const card = painted(openEdge(prepareAura(field), field), 89, 158, STILL_TIME);
       const outside = rim.map(({ out: [x, y] }) => ground(x, y));
-      const gaps = rim.map(({ within: [x, y] }, i) => gap(outside[i], card(x * 97, y * 173))).sort((a, b) => a - b);
+      const gaps = rim.map(({ within: [x, y] }, i) => gap(outside[i], card(x * 89, y * 158))).sort((a, b) => a - b);
       expect(Math.max(...outside.flatMap((a) => outside.map((b) => gap(a, b))))).toBeGreaterThan(0.045);
       expect(gaps[Math.floor(gaps.length / 2)]).toBeGreaterThan(0.03);
       expect(gaps.filter((value) => value > 0.015).length / gaps.length).toBeGreaterThan(0.8);
@@ -605,10 +616,10 @@ describe("passe-partout de dois gradientes", () => {
       for (let i = 0; i < 6; i++) {
         const [from, to] = [groundAt(ground, i / 6), groundAt(ground, i / 6 + 1 / 20)];
         const [first, next] = [loopTime(i / 6, seconds), loopTime(i / 6 + 1 / 20, seconds)];
-        const [before, after] = [painted(card, 97, 173, first.time, first.signal), painted(card, 97, 173, next.time, next.signal)];
+        const [before, after] = [painted(card, 89, 158, first.time, first.signal), painted(card, 89, 158, next.time, next.signal)];
         for (const [x, y] of spots) {
           outer += gap(from(x, y), to(x, y));
-          inner += gap(before(x * 97, y * 173), after(x * 97, y * 173));
+          inner += gap(before(x * 89, y * 158), after(x * 89, y * 158));
         }
       }
       expect(outer).toBeGreaterThan(0);
