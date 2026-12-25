@@ -3,6 +3,7 @@ import type { SoundProfile } from "../analysis";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, encodeRitualIds, encodeSynastryIds, parseRitualIds, parseSynastryIds, type Aura, type AuraTrackInput } from "../aura";
 import { hexToOklch, hslToHex } from "../color";
 import { seeded } from "../hash";
+import { APART, EPITHETS, NEAR, TRIOS } from "../lexicon";
 import { paletteFromPixels, type Palette } from "../palette";
 import { worstContrast } from "../ink";
 import { ANGEL_NUMBERS } from "../symbols";
@@ -143,8 +144,8 @@ describe("aura de uma música", () => {
   it("traduz perfis opostos em leituras e movimentos opostos", () => {
     const calm = buildTrackAura(makeTrack("7", CALM));
     const fierce = buildTrackAura(makeTrack("7", FIERCE));
-    expect(calm.symbols.archetype).toMatch(/Madrugada|Inverno|Silêncio|Neve|Veludo|Meia-Luz|Ardósia|Água Funda|Porta|Nanquim|Porão|Testemunha/);
-    expect(fierce.symbols.archetype).toMatch(/Meio-Dia|Verão|Ouro|Festa|Carnaval|Girassol|Fósforo|Limão|Chamas|Confete|Mercúrio|Auge/);
+    expect(EPITHETS.low.slow).toContain(calm.symbols.archetype.split(" ").slice(1).join(" "));
+    expect(EPITHETS.high.fast).toContain(fierce.symbols.archetype.split(" ").slice(1).join(" "));
     expect(fierce.symbols.reading).not.toBe(calm.symbols.reading);
     for (const name of ["breathRate", "driftSpeed", "turbulence", "glow", "grain"] as const) {
       expect(fierce.field.motion[name]).toBeGreaterThan(calm.field.motion[name]);
@@ -174,7 +175,7 @@ describe("aura de uma música", () => {
     const aura = buildTrackAura(makeTrack("11", null));
     expect(aura).toMatchObject({ source: "seed", audioCoverage: 0 });
     expect(aura.field.frames).toEqual([]);
-    expect(aura.symbols.reading).toMatch(/^(Há brasa|Os tons|Essas cores|A capa|Há água|São tons|A cor)/);
+    expect(aura.symbols.reading).toMatch(/cor|cores|tons|capa|tinta/);
     expect(aura.symbols.reading).not.toMatch(/grave|agudo|\bsom\b/i);
     expect(buildTrackAura(makeTrack("11"))).toMatchObject({ source: "audio", audioCoverage: 1 });
     expect(buildTrackAura(makeTrack("11", makeSound({ frames: [] }))).source).toBe("seed");
@@ -261,8 +262,8 @@ describe("singularidade", () => {
 
   it("não repete arquétipos, substantivos nem finais em mil perfis variados", () => {
     const symbols = Array.from({ length: 1000 }, (_, i) => buildTrackAura(varied(String(70_000 + i * 13))).symbols);
-    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(780);
-    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(840);
+    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(940);
+    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(960);
     for (const part of [0, 1]) {
       const counts = count(symbols.map(({ archetype }) => splitTitle(archetype)[part]));
       expect(counts.size).toBeGreaterThan(65);
@@ -275,7 +276,7 @@ describe("singularidade", () => {
     const tone = makeSound({ bands: { bass: 0.7, mid: 0.98, treble: 0.05 }, brightness: 0.7, texture: 0.02, dynamics: 0.33, density: 0.1, pulse: 0, pulseConfidence: 0 });
     const symbols = Array.from({ length: 1000 }, (_, i) => buildTrackAura(makeTrack(String(1_500_000_001 + i), tone)).symbols);
     expect(Math.max(...count(symbols.map(({ number }) => number)).values())).toBeLessThan(300);
-    for (const part of [0, 1]) expect(Math.max(...count(symbols.map(({ archetype }) => splitTitle(archetype)[part])).values())).toBeLessThan(130);
+    for (const part of [0, 1]) expect(Math.max(...count(symbols.map(({ archetype }) => splitTitle(archetype)[part])).values())).toBeLessThan(80);
   });
 
   it("não usa o mesmo final em faixas de luz ou ritmo diferentes", () => {
@@ -289,7 +290,7 @@ describe("singularidade", () => {
         }
       }
     }
-    expect(owners.size).toBe(72);
+    expect(owners.size).toBe(144);
     expect([...owners.values()].every((ranges) => ranges.size === 1)).toBe(true);
   });
 });
@@ -372,8 +373,12 @@ describe("ritual de três músicas", () => {
     expect(apart.relation?.kind).toBe("contrast");
     expect(together.relation!.affinity).toBeGreaterThan(apart.relation!.affinity);
     expect(together.symbols.reading).not.toBe(apart.symbols.reading);
-    expect(together.symbols.reading).toMatch(/mesma língua|mesma fonte|uma só chama|mesma estação|mesma coisa|um só fôlego/);
-    expect(apart.symbols.reading).toMatch(/discordam|Três climas|atrito|Três bússolas|Sal, fogo|luas rivais/);
+    const speaks = (tracks: readonly AuraTrackInput[], kind: keyof typeof TRIOS) =>
+      Array.from({ length: 30 }, (_, i) => buildRitualAura(tracks.map((track, n) => ({ ...track, song: { ...track.song, id: String(4000 + i * 3 + n) } })) as [AuraTrackInput, AuraTrackInput, AuraTrackInput]).symbols.reading).filter((reading) => TRIOS[kind].some((phrase) => reading.startsWith(phrase))).length;
+    expect(speaks(similar, "convergence")).toBeGreaterThan(8);
+    expect(speaks(similar, "contrast")).toBe(0);
+    expect(speaks(opposed, "contrast")).toBeGreaterThan(8);
+    expect(speaks(opposed, "convergence")).toBe(0);
   });
 
   it("descreve o percurso entre a primeira e a última escolha", () => {
@@ -497,8 +502,8 @@ describe("sinastria de duas músicas", () => {
     const far = buildSynastryAura([makeTrack("87", CALM, NIGHT), makeTrack("88", FIERCE, DAWN)]);
     expect(near.relation?.kind).toBe("convergence");
     expect(far.relation?.kind).toBe("contrast");
-    expect(near.symbols.reading).toMatch(/^(As duas|Uma só|A mesma|O mesmo|O passo|As raízes|O toque|Uma termina)/);
-    expect(far.symbols.reading).toMatch(/^(A primeira|Da penumbra|A luz|O repouso|A pressa|Entre|A aspereza|Lixa|As duas falam|Uma pergunta|Falta)/);
+    expect(Object.values(NEAR).flat().some((phrase) => near.symbols.reading.startsWith(phrase))).toBe(true);
+    expect(Object.values(APART).flatMap(({ rising, falling }) => [...rising, ...falling]).some((phrase) => far.symbols.reading.startsWith(phrase))).toBe(true);
   });
 
   it("diz qual das duas traz cada qualidade, conforme a ordem", () => {
@@ -514,8 +519,8 @@ describe("sinastria de duas músicas", () => {
   it("não se repete em mil encontros e mantém a leitura breve", () => {
     const symbols = Array.from({ length: 1000 }, (_, i) => buildSynastryAura([makeTrack(String(40_000 + i * 2), i % 5 ? anySound() : null), makeTrack(String(40_001 + i * 2), anySound())]).symbols);
     const tallyOf = (values: string[]) => Math.max(...values.reduce((counts, value) => counts.set(value, (counts.get(value) ?? 0) + 1), new Map<string, number>()).values());
-    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(450);
-    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(450);
+    expect(new Set(symbols.map(({ archetype }) => archetype)).size).toBeGreaterThan(900);
+    expect(new Set(symbols.map(({ reading }) => reading)).size).toBeGreaterThan(900);
     expect(tallyOf(symbols.map(({ number }) => number))).toBeLessThan(180);
     expect(tallyOf(symbols.map(({ archetype }) => archetype))).toBeLessThan(15);
     for (const { archetype, reading } of symbols) {

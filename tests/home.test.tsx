@@ -131,7 +131,7 @@ describe("busca", () => {
     store.setQuery("");
     const blank = render();
     expect(blank).toContain('data-view="results"');
-    expect(blank).toContain("Milton Nascimento");
+    expect(blank).toContain("Marina Sena");
     expect(blank).toContain('aria-label="Sair da busca"');
     expect(blank).not.toContain('class="home-seal"');
   });
@@ -184,6 +184,18 @@ describe("busca", () => {
     expect(refines("results:ritual", "results:ritual", ["cover:0:11"])).toBe(false);
   });
 
+  it("sugere cinco artistas, nesta ordem, e busca cada um com os acentos", async () => {
+    const artists = ["Beyoncé", "Rosalía", "Marina Sena", "Rita Lee", "Red Velvet"];
+    const offered = [...render().matchAll(/class="suggestion"><span>([^<]+)<\/span>/g)].map(([, name]) => name);
+    expect(offered).toEqual(artists);
+    for (const name of artists) {
+      store.setQuery(name);
+      await settle();
+      expect(search.mock.calls.at(-1)![0]).toBe(name);
+      expect(store.getState()).toMatchObject({ active: true, query: name, results: SONGS });
+    }
+  });
+
   it("volta às sugestões quando o termo é apagado", async () => {
     store.setQuery("aura");
     await settle();
@@ -192,7 +204,7 @@ describe("busca", () => {
     expect(store.getState()).toMatchObject({ status: "idle", results: [] });
     expect(store.visit.scroll).toBe(0);
     expect(isSearching(store.getState())).toBe(false);
-    expect(render()).toContain("Milton Nascimento");
+    expect(render()).toContain("Marina Sena");
   });
 
   it("explica quando nada é encontrado", async () => {

@@ -20,7 +20,7 @@ interface SearchProps {
   store?: HomeStore;
 }
 
-const SUGGESTIONS = ["Tribalistas", "Milton Nascimento", "Radiohead", "Daft Punk", "Rosalía"];
+const SUGGESTIONS = ["Beyoncé", "Rosalía", "Marina Sena", "Rita Lee", "Red Velvet"];
 
 export function Search({ onPick, store = homeStore }: SearchProps) {
   const { mode, active: searching, query, status, results, slots, notice } = useHome(store);

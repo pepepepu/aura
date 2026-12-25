@@ -2,6 +2,7 @@ import type { SoundProfile } from "./analysis";
 import { hexToHsl } from "./color";
 import { FIFTHS, type Key } from "./harmony";
 import { hashString, seeded } from "./hash";
+import { ARCS, COLORS, echoes, EPITHETS, GESTURES, LIGHTS, MESSAGES, MODES, NOUNS, overlaps, SHADES, TEXTURES, TRIO_HUES, TRIOS, VOICES, type Family, type Gesture, type Temperature, type Voice } from "./lexicon";
 import type { Palette, Swatch } from "./palette";
 
 export const ANGEL_NUMBERS = ["111", "222", "333", "444", "555", "666", "777", "888", "999", "1010", "1111", "1212"] as const;
@@ -203,7 +204,7 @@ const NUMBER_PROFILES: Record<AngelNumber, NumberProfile> = {
 };
 const AFFINITY = 0.7;
 const NUMBER_CHANCE = 0.5;
-const FAMILY_CHANCE = 0.34;
+const FAMILY_CHANCE = 0.44;
 
 export function chanceOf(seed: number, name: string): number {
   const draw = clamp(seeded(hashString(`${seed}:${name}`))(), 1e-9, 1 - 1e-9);
@@ -236,89 +237,45 @@ export function angelNumberOf(essence: Essence, songs = 1): AngelNumber {
   return best;
 }
 
-const MESSAGES: Record<AngelNumber, string[]> = {
-  "111": ["Uma ideia sua acaba de acender a primeira lâmpada.", "Sopre de leve: a chama ainda é nova.", "Tudo começa do tamanho de uma semente na mão.", "Há uma página em branco com o seu cheiro.", "O primeiro passo já fez barulho no escuro."],
-  "222": ["Duas águas se encontram e nenhuma perde o nome.", "Alguém caminha no seu ritmo, mesmo de longe.", "O fio que une vocês é fino e não arrebenta.", "Deixe a outra metade da mesa posta.", "Há uma mão aberta do outro lado do silêncio."],
-  "333": ["Sua voz tem um cômodo que você ainda não abriu.", "Cante baixo; as paredes já conhecem a letra.", "O riso também sabe rezar.", "Diga o nome disso em voz alta e veja o que acende.", "Há três janelas em você, e todas dão para o mar."],
-  "444": ["Existe pedra firme debaixo de toda essa água.", "A casa range porque está viva.", "Encoste a testa no tronco e espere.", "O que sustenta você cresce para baixo.", "Quatro paredes, um fogo aceso: é o bastante."],
-  "555": ["O vento já escolheu a janela por onde vai entrar.", "Troque de pele sem pedir licença ao inverno.", "A curva esconde a melhor parte da estrada.", "Sua bagagem ficou leve de repente.", "Algo em você já tirou os sapatos para correr."],
-  "666": ["Volte para o corpo: ele deixou a luz acesa.", "O que pesa também sabe aquecer.", "Lave o rosto devagar, como quem perdoa.", "Há doçura no fundo da xícara amarga.", "Cuide do bicho cansado que mora no seu peito."],
-  "777": ["O que você pressente já tem cheiro de chuva.", "Feche os olhos: o escuro sabe ler.", "Uma porta antiga reconheceu os seus passos.", "O silêncio está virado para você.", "Há uma resposta que só vem quando ninguém pergunta."],
-  "888": ["O que você plantou no escuro está dando fruta.", "A maré devolve tudo com juros de sal.", "Abra as mãos: a colheita não cabe em punho fechado.", "O rio aprendeu o caminho de volta até você.", "Há mel demais para uma colher tão pequena."],
-  "999": ["Apague a última vela e repare: ainda há luz.", "O barco já partiu; o cais pode descansar.", "Dobre essa saudade e guarde com alfazema.", "Toda folha que cai conhece o chão pelo nome.", "O fim também tem um lado de dentro."],
-  "1010": ["Você acordou dentro de um sonho mais nítido.", "O ar mudou de cor e só você notou.", "Entre um suspiro e outro cabe um céu inteiro.", "O leve também deixa pegada.", "Alguma coisa em você já aprendeu a flutuar."],
-  "1111": ["Dois espelhos se olham e você passa no meio.", "O instante piscou para você.", "Hoje a coincidência usa o seu perfume.", "Há um fio aceso entre o que você pensa e o que vem.", "O relógio parou só para ouvir com você."],
-  "1212": ["A estrada já decorou o som dos seus passos.", "Falta uma esquina para o cheiro de casa.", "Ande como quem leva uma vela acesa.", "O horizonte deu um passo na sua direção.", "Há poeira de estrela na sola do seu sapato."],
-};
+export const TITLE_LIMIT = 26;
+export const READING_LIMIT = { track: 114, synastry: 96, ritual: 97 };
+const TITLE_WORDS = 4;
+const MODE_TRUST = 0.35;
 
-type Family = "weight" | "body" | "air" | "rough" | "soft" | "swing";
+export interface Quill {
+  draw(slot: string, options: readonly string[], rules?: { beside?: readonly string[]; room?: number }): string;
+  title(nouns: readonly string[], epithets: readonly string[]): string;
+}
 
-const NOUNS: Record<Family, string[]> = {
-  weight: ["Raiz", "Maré", "Gruta", "Trovão", "Âncora", "Montanha", "Poço", "Basalto", "Sino", "Tambor", "Baobá", "Abismo"],
-  body: ["Fogueira", "Colmeia", "Ninho", "Lareira", "Romã", "Cântaro", "Quintal", "Jangada", "Figueira", "Tear", "Morada", "Alaúde"],
-  air: ["Asa", "Constelação", "Cometa", "Andorinha", "Pluma", "Sopro", "Libélula", "Pólen", "Flauta", "Vaga-lume", "Cristal", "Gaivota"],
-  rough: ["Brasa", "Tempestade", "Labareda", "Ferrugem", "Cacto", "Cinza", "Vulcão", "Espinho", "Duna", "Granito", "Faísca", "Lobo"],
-  soft: ["Névoa", "Orvalho", "Lago", "Véu", "Musgo", "Seda", "Pérola", "Lírio", "Nenúfar", "Mariposa", "Garoa", "Magnólia"],
-  swing: ["Onda", "Relâmpago", "Farol", "Eclipse", "Pêndulo", "Cascata", "Miragem", "Espiral", "Trapézio", "Penhasco", "Clarão", "Balanço"],
-};
+const entryOf = (text: string) => text.split(" ", 2).join(" ");
 
-const EPITHETS: Record<Level, { slow: string[]; fast: string[] }> = {
-  low: {
-    slow: ["da Madrugada", "de Inverno", "em Silêncio", "sob a Neve", "de Veludo", "à Meia-Luz", "de Ardósia", "de Água Funda", "atrás da Porta", "de Nanquim", "do Porão", "sem Testemunha"],
-    fast: ["de Meia-Noite", "sem Lua", "de Asfalto", "em Fuga", "de Carvão", "na Contramão", "de Obsidiana", "do Subsolo", "de Aço Frio", "entre Sombras", "de Tinta Preta", "à Queima-Roupa"],
-  },
-  mid: {
-    slow: ["de Outono", "de Sal", "de Âmbar", "de Papel", "ao Entardecer", "de Argila", "à Deriva", "de Canela", "de Incenso", "de Chuva Fina", "de Tamarindo", "em Suspensão"],
-    fast: ["em Travessia", "de Cobre", "em Órbita", "de Estrada", "de Pólvora", "na Ventania", "de Açafrão", "do Cais", "em Revoada", "de Vinil", "da Fronteira", "de Terra Vermelha"],
-  },
-  high: {
-    slow: ["da Manhã", "de Vidro", "de Domingo", "de Leite", "de Porcelana", "ao Sol", "de Giz", "de Marfim", "de Primavera", "à Janela", "de Madrepérola", "de Linho Branco"],
-    fast: ["de Meio-Dia", "de Verão", "de Ouro", "em Festa", "de Carnaval", "de Girassol", "de Fósforo", "de Limão", "em Chamas", "de Confete", "de Mercúrio", "no Auge"],
-  },
-};
+export function quillOf(signature: string): Quill {
+  const choose = (slot: string, options: readonly string[]) => options[Math.floor(seeded(hashString(`${signature}:${slot}`))() * options.length)];
+  const narrow = (options: readonly string[], ...tests: ((option: string) => boolean)[]) =>
+    tests.reduce((kept, test) => {
+      const next = kept.filter(test);
+      return next.length ? next : kept;
+    }, options);
+  return {
+    draw: (slot, options, { beside = [], room = Infinity } = {}) =>
+      choose(
+        slot,
+        narrow(
+          options,
+          (option) => option.length <= room,
+          (option) => !beside.some((text) => echoes(text, option)),
+          (option) => !beside.some((text) => entryOf(text) === entryOf(option)),
+        ),
+      ),
+    title(nouns, epithets) {
+      const noun = choose("noun", nouns);
+      const fits = (epithet: string) => noun.length + epithet.length < TITLE_LIMIT && `${noun} ${epithet}`.split(" ").length <= TITLE_WORDS && !overlaps(noun, epithet);
+      return `${noun} ${choose("epithet", narrow(epithets, fits))}`;
+    },
+  };
+}
 
-type Voice = "bass" | "mid" | "treble" | "balance";
-
-const VOICES: Record<Voice, string[]> = {
-  bass: ["O grave chega antes da porta", "Um tambor enterrado marca o chão", "Os graves seguram a casa", "O som anda descalço no porão", "Há um peso bom embaixo de tudo"],
-  mid: ["O som chega à altura da boca", "Tudo soa ao alcance da mão", "O calor mora no meio do som", "A melodia encosta o ombro no seu", "O som fala perto, quase na pele"],
-  treble: ["Os agudos riscam o vidro", "O som mora no alto, quase no ar", "Um brilho fino corre pelas bordas", "Há agulhas de luz no topo do som", "Os agudos abrem as janelas"],
-  balance: ["Nenhum som disputa lugar", "Graves e agudos dormem na mesma cama", "O som se equilibra num fio", "Tudo encontra a própria altura", "Cada som respira no seu canto"],
-};
-
-const LIGHTS: Record<Level, string[]> = {
-  low: ["e a luz fica baixa", "com a sombra à mesa", "e o brilho é por dentro", "sob um céu de tinta", "à luz de uma vela só"],
-  mid: ["e a luz entra de lado", "em fim de tarde", "e a luz vem sem pressa", "com sol entre as folhas", "em cor de chá"],
-  high: ["e a luz entra sem pedir", "com o dia todo aceso", "e quase tudo reluz", "sob um sol de cal", "e até a sombra é clara"],
-};
-
-const GESTURES = {
-  floating: ["Não há relógio aqui, só respiração.", "O tempo afrouxa e você cabe inteiro nele.", "A música paira, sem tocar o chão.", "Tudo gira devagar, como poeira na luz."],
-  wide: ["O silêncio também toca aqui.", "Ela recua para depois tomar a sala.", "Entre o sussurro e o grito há uma escada.", "A música prende o ar e depois transborda."],
-  running: ["O corpo entende antes da cabeça.", "Quem fica parado também está dançando.", "Há cavalos soltos debaixo do ritmo.", "O pulso corre com os cabelos ao vento."],
-  walking: ["O passo é firme, sem alarde.", "A música anda ao seu lado na calçada.", "O ritmo balança como rede na varanda.", "Cada volta traz você mais para perto."],
-  resting: ["Fique mais um pouco; ela não tem pressa.", "O gesto é pequeno e chega longe.", "A música dorme com um olho aberto.", "O som se deita e o quarto escuta."],
-};
-
-const RELATIONS: Record<RelationKind, string[]> = {
-  convergence: ["As três falam a mesma língua.", "As três bebem da mesma fonte.", "Três velas, uma só chama.", "As três nasceram na mesma estação.", "Você pediu a mesma coisa de três jeitos.", "Três vozes dividem um só fôlego."],
-  passage: ["As três são cômodos da mesma casa.", "Entre uma canção e outra existe uma ponte.", "As três se passam uma lanterna acesa.", "Três margens dividem o mesmo rio.", "Uma canção deixa a porta aberta para a outra.", "As três seguem o mesmo cometa."],
-  contrast: ["As três discordam, e é aí que a aura acende.", "Três climas moram sob a sua pele.", "Do atrito entre as três nasce a cor.", "Três bússolas apontam para nortes diferentes.", "Sal, fogo e seda dividem a mesma mesa.", "As três se estranham como luas rivais."],
-};
-
-const ARCS = {
-  light: { up: ["O caminho vai da sombra à claridade.", "Começa no porão e termina no telhado."], down: ["O caminho vai da claridade à sombra.", "Começa ao sol e termina à luz de velas."] },
-  motion: { up: ["Começa em repouso e termina em movimento.", "O que era passo vira corrida."], down: ["Começa em movimento e termina em repouso.", "O que era corrida vira rede."] },
-  weight: { up: ["Desce aos poucos, até encontrar chão.", "A cada canção, a âncora afunda mais."], down: ["Vai perdendo peso, até flutuar.", "A cada canção, sobra mais céu."] },
-};
-
-const COLORS = {
-  warm: ["Há brasa guardada nesses tons.", "Os tons quentes pedem proximidade.", "Essas cores têm febre mansa.", "A capa arde baixo, como forno de pão."],
-  cool: ["Os tons frios abrem distância, e nela cabe ar.", "Há água nessas cores, funda e quieta.", "Essas cores respiram embaixo d’água.", "A capa guarda o frio bonito do amanhecer."],
-  neutral: ["São tons de quem prefere sugerir.", "A cor quase some, e o que fica é presença.", "Essas cores falam em voz de fumaça.", "A capa guarda a cor debaixo da língua."],
-};
-
-const temperatureOf = ({ warmth, chroma }: CoverTone) => (chroma < 0.08 || Math.abs(warmth) < 0.2 ? "neutral" : warmth > 0 ? "warm" : "cool");
+const temperatureOf = ({ warmth, chroma }: CoverTone): Temperature => (chroma < 0.08 || Math.abs(warmth) < 0.2 ? "neutral" : warmth > 0 ? "warm" : "cool");
 const coverLevel = ({ lightness }: CoverTone): Level => (lightness < 0.33 ? "low" : lightness > 0.62 ? "high" : "mid");
 
 function voiceOf({ weight, body, air }: Axes): Voice {
@@ -344,7 +301,7 @@ function familyOf({ axes, heard, seed }: Essence): Family {
   return scored.reduce((best, item) => (item[1] > best[1] ? item : best))[0];
 }
 
-function gestureOf({ axes, pulse }: Essence): keyof typeof GESTURES {
+function gestureOf({ axes, pulse }: Essence): Gesture {
   if (levelOf(axes.swing) === "high") return "wide";
   if (!pulse) return levelOf(axes.motion) === "high" ? "running" : "floating";
   const motion = levelOf(axes.motion);
@@ -352,20 +309,44 @@ function gestureOf({ axes, pulse }: Essence): keyof typeof GESTURES {
 }
 
 export function readSymbols(essence: Essence, relation?: Relation): SymbolicReading {
-  const { axes, cover, heard } = essence;
-  const random = seeded(hashString(`symbols:${essence.seed}`));
-  const pick = <T,>(options: readonly T[]): T => options[Math.floor(random() * options.length)];
-
+  const { axes, cover, heard, key, seed } = essence;
   const number = angelNumberOf(essence, relation ? 3 : 1);
-  const message = pick(MESSAGES[number]);
   const light = heard ? levelOf(axes.light) : coverLevel(cover);
   const pace = heard && axes.motion > 0 ? "fast" : "slow";
-  const archetype = `${pick(NOUNS[familyOf(essence)])} ${pick(EPITHETS[light][pace])}`;
+  const family = familyOf(essence);
+  const voice = voiceOf(axes);
+  const quill = quillOf(`symbols:${seed}:${family}:${voice}:${light}:${pace}`);
+  const archetype = quill.title(NOUNS[family], EPITHETS[light][pace]);
+  const messages = MESSAGES[number];
 
-  const scene = `${pick(VOICES[voiceOf(axes)])}, ${pick(LIGHTS[light])}.`;
-  const gesture = pick(GESTURES[gestureOf(essence)]);
-  const moment = heard ? pick([scene, gesture]) : pick(COLORS[temperatureOf(cover)]);
-  const reading = relation ? `${pick(RELATIONS[relation.kind])} ${relation.arc ? pick(ARCS[relation.arc.axis][relation.arc.direction]) : message}` : `${moment} ${message}`;
+  if (relation) {
+    const { kind, arc } = relation;
+    const opening = quill.draw("opening", (heard ? TRIOS : TRIO_HUES)[kind], { beside: [archetype] });
+    const course = arc && quill.draw("course", ARCS[arc.axis][arc.direction], { beside: [archetype, opening] });
+    const led = course !== null && quill.draw("form", ["encontro", "percurso"]) === "percurso";
+    const first = led ? course : opening;
+    const second = course && !led ? course : quill.draw("message", messages, { beside: [archetype, first], room: READING_LIMIT.ritual - first.length - 1 });
+    return { number, archetype, reading: `${first} ${second}` };
+  }
 
-  return { number, archetype, reading };
+  const scene = () => {
+    const sound = quill.draw("voice", VOICES[voice], { beside: [archetype] });
+    return `${sound}, ${quill.draw("light", LIGHTS[light], { beside: [archetype, sound] })}.`;
+  };
+  const sources: Record<string, () => string> = heard
+    ? {
+        cena: scene,
+        paisagem: scene,
+        gesto: () => quill.draw("gesture", GESTURES[gestureOf(essence)], { beside: [archetype] }),
+        textura: () => quill.draw("texture", TEXTURES[levelOf(axes.grain)], { beside: [archetype] }),
+        ...(key && key.confidence >= MODE_TRUST ? { harmonia: () => quill.draw("mode", MODES[key.mode], { beside: [archetype] }) } : {}),
+      }
+    : {
+        cor: () => quill.draw("color", COLORS[temperatureOf(cover)], { beside: [archetype] }),
+        tinta: () => quill.draw("tint", COLORS[temperatureOf(cover)], { beside: [archetype] }),
+        claridade: () => quill.draw("shade", SHADES[coverLevel(cover)], { beside: [archetype] }),
+      };
+  const moment = sources[quill.draw("source", Object.keys(sources))]();
+  const message = quill.draw("message", messages, { beside: [archetype, moment], room: READING_LIMIT.track - moment.length - 1 });
+  return { number, archetype, reading: `${moment} ${message}` };
 }
