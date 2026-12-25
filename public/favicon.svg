@@ -1,11 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="a" cx="35%" cy="30%" r="70%">
-      <stop offset="0%" stop-color="#f5e6c8"/>
-      <stop offset="48%" stop-color="#d4956a"/>
-      <stop offset="100%" stop-color="#1b1924"/>
-    </radialGradient>
+    <radialGradient id="a" cx=".62" cy="1" r=".62"><stop stop-color="#bad5f2"/><stop offset=".45" stop-color="#bad5f2" stop-opacity=".75"/><stop offset="1" stop-color="#bad5f2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx=".6" cy=".42" r=".55"><stop stop-color="#a7b3ee"/><stop offset=".4" stop-color="#a7b3ee" stop-opacity=".85"/><stop offset="1" stop-color="#a7b3ee" stop-opacity="0"/></radialGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#0d0c11"/>
-  <circle cx="32" cy="32" r="22" fill="url(#a)"/>
-</svg>
+  <path fill="#b0a3de" d="M0 0h64v64H0z"/>
+  <path fill="url(#b)" d="M0 0h64v64H0z"/>
+  <path fill="url(#a)" d="M0 0h64v64H0z"/>
+  <circle cx="32" cy="32" r="29" fill="none" stroke="#20182f" stroke-width="2.6" stroke-opacity=".85"/>
+  <path fill="#20182f" d="M22.31 48.96Q19.23 48.96 17.45 46.61Q15.68 44.26 15.68 40.22Q15.68 36.89 16.8 33.35Q17.92 29.82 19.83 26.55Q21.75 23.29 24.16 20.69Q26.57 18.09 29.17 16.56Q31.77 15.04 34.23 15.04Q36.15 15.04 37.51 15.72Q38.86 16.41 39.92 17.93L40.76 15.66H48.32L38.49 44.11Q38.27 44.73 38.4 45.1Q38.52 45.47 38.99 45.47Q39.48 45.47 40.15 44.98Q40.82 44.48 41.99 43.19Q43.16 41.9 45.15 39.47L46.58 40.5Q43.28 45.1 40.78 47.03Q38.27 48.96 35.69 48.96Q31.64 48.96 31.64 45.04Q31.64 43.76 32.11 42.21Q32.58 40.65 33.57 38.19L33.23 38.1Q30.06 43.92 27.47 46.44Q24.89 48.96 22.31 48.96ZM24.45 46.03Q25.36 46.03 26.93 44.23Q28.5 42.42 30.34 39.42Q32.17 36.42 33.96 32.75Q35.75 29.07 37.09 25.37Q37.77 23.54 37.99 22.59Q38.21 21.64 38.21 20.86Q38.21 19.43 37.6 18.68Q36.99 17.93 35.84 17.93Q34.47 17.93 32.78 19.63Q31.08 21.33 29.37 24.11Q27.66 26.9 26.24 30.23Q24.83 33.56 23.96 36.89Q23.08 40.22 23.08 42.92Q23.08 44.35 23.44 45.19Q23.8 46.03 24.45 46.03Z"/></svg>
