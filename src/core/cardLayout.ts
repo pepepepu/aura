@@ -4,6 +4,7 @@ import { plateOf } from "./plate";
 export const CARD = { width: 1080, height: 1920, seconds: 9.4 };
 export const CARD_SAFE = { top: 104, bottom: 104 };
 export const MAT = 0.09;
+export const SWING = 0.032;
 export const COLOPHON = "aaauraaa.vercel.app";
 
 export type VideoMode = "front" | "flip";
@@ -21,9 +22,9 @@ export interface Sheet {
   tall: number;
 }
 
-export function sheetOf(width: number): Sheet {
+export function sheetOf(width: number, framed = true): Sheet {
   const height = Math.round((CARD.height * width) / CARD.width);
-  const x = Math.round(width * MAT);
+  const x = Math.round(width * (framed ? MAT : SWING));
   const wide = width - x * 2;
   const y = Math.round((height - (CARD.height * wide) / CARD.width) / 2);
   return { width, height, x, y, wide, tall: height - y * 2 };

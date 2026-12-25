@@ -14,6 +14,7 @@ interface Call {
   args: unknown[];
   font: string;
   fill: string;
+  blend: string;
 }
 
 function fakeCanvas(calls: Call[]): HTMLCanvasElement {
@@ -34,7 +35,7 @@ function fakeCanvas(calls: Call[]): HTMLCanvasElement {
       name in target
         ? target[name]
         : (...args: never[]) => {
-            calls.push({ name, args, font: String(state.font), fill: String(state.fillStyle) });
+            calls.push({ name, args, font: String(state.font), fill: String(state.fillStyle), blend: String(state.globalCompositeOperation ?? "source-over") });
             return known[name]?.(...args);
           },
   });
@@ -672,7 +673,7 @@ describe("passe-partout de dois gradientes", () => {
     expect(drawn(() => renderer.drawFace(target, "back"))).toBeGreaterThan(3);
   });
 
-  it("monta PNG, prévia e vídeo na mesma ordem: fundo, carta e película", () => {
+  it("monta PNG e vídeo na mesma ordem: fundo, carta e película", () => {
     const { calls, renderer, target } = setup(CASES[3][1]);
     const orderOf = (paint: () => void) => {
       calls.length = 0;
@@ -690,7 +691,7 @@ describe("passe-partout de dois gradientes", () => {
     expect(orderOf(() => renderer.drawScene(target, 0.6, { mode: "front" }))).toEqual(still);
   });
 
-  it("vira a prévia da imagem de um lado ao outro sem perder o fundo", () => {
+  it("vira a prévia da imagem de um lado ao outro em um só giro", () => {
     expect(flipAt("back", 0)).toEqual({ face: "front", angle: 0, share: 1 });
     expect(flipAt("back", 1)).toEqual({ face: "back", angle: 0, share: 0 });
     expect(flipAt("front", 0)).toEqual({ face: "back", angle: 0, share: 0 });
@@ -698,6 +699,89 @@ describe("passe-partout de dois gradientes", () => {
     const steps = Array.from({ length: 201 }, (_, i) => flipAt("back", i / 200));
     expect(steps.every(({ angle }) => Math.abs(angle) <= Math.PI / 2 + 0.01)).toBe(true);
     expect(steps.filter(({ face }, i) => i && face !== steps[i - 1].face)).toHaveLength(1);
+  });
+});
+
+describe("prévia sem fundo externo", () => {
+  const WIDTH = 720;
+  const HEIGHT = 1280;
+  type Drawer = ReturnType<typeof setup>["renderer"];
+  const VIEWS: [string, (renderer: Drawer, target: HTMLCanvasElement, framed: boolean) => void][] = [
+    ["frente parada", (renderer, target, framed) => renderer.drawFace(target, "front", null, { framed })],
+    ["verso em movimento", (renderer, target, framed) => renderer.drawFace(target, "back", 0.3, { framed })],
+    ["virada da imagem", (renderer, target, framed) => renderer.drawTurn(target, "back", 0.4, 0.2, { framed })],
+    ["vídeo só da frente", (renderer, target, framed) => renderer.drawScene(target, 0.4, { mode: "front", framed })],
+    ["vídeo com verso", (renderer, target, framed) => renderer.drawScene(target, 0.6, { framed })],
+    ["virada do vídeo", (renderer, target, framed) => renderer.drawScene(target, 0.41, { framed })],
+  ];
+
+  function view(paint: (typeof VIEWS)[number][1], framed: boolean, input = CASES[4][1]) {
+    const { calls: inside, renderer } = setup(input);
+    const calls: Call[] = [];
+    const target = fakeCanvas(calls);
+    target.width = WIDTH;
+    target.height = HEIGHT;
+    paint(renderer, target, framed);
+    return { calls, inside, renderer, target };
+  }
+
+  const isGround = ({ name, args }: Call) => name === "drawImage" && args.length === 3 && (args[0] as HTMLCanvasElement).width === WIDTH;
+  const isGroundWash = ({ name, args }: Call) => name === "drawImage" && args.length === 5 && Math.abs((args[3] as number) - WIDTH * GROUND_REACH) < 1;
+
+  it.each(VIEWS)("deixa transparente tudo em volta da carta: %s", (_name, paint) => {
+    const { calls, inside } = view(paint, false);
+    const drawn = calls.filter(({ name }) => ["clearRect", "drawImage", "fillRect", "fill"].includes(name));
+    expect(drawn[0]).toMatchObject({ name: "clearRect", args: [0, 0, WIDTH, HEIGHT] });
+    expect(calls.some(isGround)).toBe(false);
+    expect(inside.some(isGroundWash)).toBe(false);
+    const { x, y, wide, tall } = sheetOf(WIDTH, false);
+    const leaves = drawn.filter(({ name, args }) => name === "drawImage" && (args[0] as HTMLCanvasElement).width === wide);
+    expect(leaves.length).toBeGreaterThan(0);
+    for (const { args } of leaves) if (args.length === 3) expect(args.slice(1)).toEqual([x, y]);
+    const over = drawn.slice(1).filter((call) => !leaves.includes(call));
+    expect(over.length).toBeGreaterThan(0);
+    expect(over.every(({ blend }) => blend === "source-atop")).toBe(true);
+    expect(leaves.every(({ blend }) => blend === "source-over")).toBe(true);
+    expect(tall / wide).toBeCloseTo(CARD.height / CARD.width, 2);
+  });
+
+  it.each(VIEWS)("mantém o segundo gradiente no arquivo: %s", (_name, paint) => {
+    const { calls, inside } = view(paint, true);
+    const drawn = calls.filter(({ name }) => ["clearRect", "drawImage", "fillRect", "fill"].includes(name));
+    expect(isGround(drawn[0])).toBe(true);
+    expect(drawn[0].args.slice(1)).toEqual([0, 0]);
+    expect(inside.some(isGroundWash)).toBe(true);
+    expect(drawn.some(({ name, blend }) => name === "clearRect" || blend !== "source-over")).toBe(false);
+  });
+
+  it("exporta com o fundo externo mesmo sem a opção explícita", () => {
+    const { calls } = view((renderer, target) => renderer.drawFace(target, "front"), true);
+    expect(calls.some(isGround)).toBe(true);
+  });
+
+  it("alterna entre prévia e arquivo no mesmo quadro sem sobra de um no outro", () => {
+    const { calls, renderer, target } = view((drawer, canvas) => drawer.drawFace(canvas, "front", null, { framed: false }), false);
+    calls.length = 0;
+    renderer.drawFace(target, "front", null, { framed: false });
+    expect(calls.some(({ name }) => name === "clearRect" || name === "drawImage" || name === "fillRect")).toBe(false);
+    renderer.drawFace(target, "front", null, { framed: true });
+    expect(calls.some(isGround)).toBe(true);
+    calls.length = 0;
+    renderer.drawFace(target, "front", null, { framed: false });
+    expect(calls.find(({ name }) => name === "clearRect" || name === "drawImage")!.name).toBe("clearRect");
+    expect(calls.some(isGround)).toBe(false);
+  });
+
+  it("reserva folga suficiente para a carta girar sem cortar os cantos", () => {
+    const { calls, renderer, target } = view((drawer, canvas) => drawer.drawFace(canvas, "front", null, { framed: false }), false);
+    calls.length = 0;
+    for (let i = 1; i < 120; i++) renderer.drawTurn(target, "back", i / 120, 0.2, { framed: false });
+    const slices = calls.filter(({ name, args }) => name === "drawImage" && args.length === 9).map(({ args }) => args.slice(5) as number[]);
+    expect(slices.length).toBeGreaterThan(1000);
+    expect(Math.min(...slices.map(([x]) => x))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...slices.map(([x, , width]) => x + width))).toBeLessThanOrEqual(WIDTH);
+    expect(Math.min(...slices.map(([, y]) => y))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...slices.map(([, y, , height]) => y + height))).toBeLessThanOrEqual(HEIGHT);
   });
 });
 

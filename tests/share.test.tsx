@@ -335,7 +335,7 @@ describe("janela de compartilhamento", () => {
   });
 });
 
-describe("prévia do cartão enquadrado", () => {
+describe("prévia e arquivo do cartão", () => {
   function stageOf() {
     let clock = 0;
     let queue: ((now: number) => void)[] = [];
@@ -358,7 +358,7 @@ describe("prévia do cartão enquadrado", () => {
     return { stage: createCardStage(canvas, renderer), renderer, canvas, run, waiting: () => queue.length };
   }
 
-  it("vira a carta dentro do quadro e pousa na outra face, sem voltar o relógio do fundo", () => {
+  it("vira a carta sobre a aura do app e pousa na outra face, sem voltar o relógio", () => {
     const { stage, renderer, run } = stageOf();
     stage.show("front", false);
     run(0.5);
@@ -375,12 +375,14 @@ describe("prévia do cartão enquadrado", () => {
     const landed = renderer.drawFace.mock.calls;
     expect(landed.length).toBeGreaterThan(0);
     expect(landed.every(([, face]) => face === "back")).toBe(true);
+    expect([before, ...landed].every(([, , , options]) => options.framed === false)).toBe(true);
+    expect(turns.every(([, , , , options]) => options.framed === false)).toBe(true);
     const clock = [before[2], ...turns.map(([, , , progress]) => progress), ...landed.map(([, , progress]) => progress)];
     clock.slice(1).forEach((progress, i) => expect(progress).toBeGreaterThanOrEqual(clock[i]));
     stage.dispose();
   });
 
-  it("fica parada, sem giro nem fundo em movimento, quando a pessoa prefere menos movimento", () => {
+  it("fica parada, sem giro, quando a pessoa prefere menos movimento", () => {
     const { stage, renderer, run, waiting } = stageOf();
     stage.show("front", true);
     stage.show("back", true);
@@ -388,8 +390,8 @@ describe("prévia do cartão enquadrado", () => {
     stage.rehearse("flip", true);
     run(1);
     expect(waiting()).toBe(0);
-    expect(renderer.drawFace.mock.calls.map(([, face, progress]) => [face, progress])).toEqual([["front", null], ["back", null]]);
-    expect(renderer.drawScene.mock.calls.map(([, progress, options]) => [progress, options])).toEqual([[STILL_PROGRESS, { mode: "front" }], [STILL_PROGRESS, { mode: "flip" }]]);
+    expect(renderer.drawFace.mock.calls.map(([, ...rest]) => rest)).toEqual([["front", null, { framed: false }], ["back", null, { framed: false }]]);
+    expect(renderer.drawScene.mock.calls.map(([, progress, options]) => [progress, options])).toEqual([[STILL_PROGRESS, { mode: "front", framed: false }], [STILL_PROGRESS, { mode: "flip", framed: false }]]);
     expect(renderer.drawTurn).not.toHaveBeenCalled();
   });
 
@@ -402,9 +404,61 @@ describe("prévia do cartão enquadrado", () => {
     run(VIDEO_SECONDS.flip / 4);
     expect(renderer.drawTurn).toHaveBeenCalledTimes(turned);
     expect(renderer.drawFace).not.toHaveBeenCalled();
+    expect(renderer.drawScene.mock.calls.every(([, , options]) => options.framed === false)).toBe(true);
     expect(canvas.width / canvas.height).toBeCloseTo(CARD.width / CARD.height, 6);
     stage.dispose();
     expect(waiting()).toBe(0);
     expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  });
+
+  it.each(["front", "back"] as const)("gera o PNG com o fundo externo e zera o quadro: %s", async (face) => {
+    const { stage, renderer } = stageOf();
+    const file = { width: 0, height: 0, toBlob: (done: (blob: Blob) => void) => done(PNG()) };
+    vi.stubGlobal("document", { createElement: () => file });
+    let size: number[] = [];
+    renderer.drawFace.mockImplementation((canvas: HTMLCanvasElement) => {
+      size = [canvas.width, canvas.height];
+    });
+    expect(await stage.toPng(face)).toBeInstanceOf(Blob);
+    expect(renderer.drawFace.mock.calls).toEqual([[file, face, null, { framed: true }]]);
+    expect(size).toEqual([CARD.width, CARD.height]);
+    expect([file.width, file.height]).toEqual([0, 0]);
+  });
+
+  it.each(["front", "flip"] as const)("grava o vídeo inteiro com o fundo externo: %s", async (mode) => {
+    const { stage, renderer, canvas, run } = stageOf();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("document", { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+    class Recorder {
+      static isTypeSupported = () => true;
+      state = "inactive";
+      ondataavailable: ((event: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: MP4() });
+        this.onstop?.();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", Recorder);
+    vi.stubGlobal("HTMLCanvasElement", class {
+      captureStream() {}
+    });
+    Object.assign(canvas, { captureStream: () => ({ getTracks: () => [] }) });
+    stage.rehearse(mode, true);
+    renderer.drawScene.mockClear();
+    const job = stage.record({ mode, signal: new AbortController().signal, onProgress: vi.fn() });
+    run(VIDEO_SECONDS[mode] + 0.1);
+    vi.runAllTimers();
+    expect(await job).toBeInstanceOf(Blob);
+    expect([canvas.width, canvas.height]).toEqual([CARD.width, CARD.height]);
+    expect(renderer.drawScene.mock.calls.length).toBeGreaterThan(100);
+    expect(renderer.drawScene.mock.calls.every(([, , options]) => options.mode === mode && options.framed === true)).toBe(true);
+    stage.rehearse(mode, true);
+    expect(renderer.drawScene.mock.calls.at(-1)![2]).toEqual({ mode, framed: false });
   });
 });

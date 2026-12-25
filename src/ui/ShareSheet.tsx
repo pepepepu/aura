@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Aura } from "../core/aura";
-import { VIDEO_SECONDS, type CardFace, type VideoMode } from "../core/cardLayout";
+import { SWING, VIDEO_SECONDS, type CardFace, type VideoMode } from "../core/cardLayout";
 import type { CardRenderer } from "../core/cardRender";
 import type { Song } from "../core/song";
 import { createCardStage, prepareCard, type CardStage } from "../services/card";
@@ -210,7 +210,7 @@ export function ShareSheet({ aura, songs, hues, onClose }: ShareSheetProps) {
           <>
             <div className="share-card" hidden={videoUrl !== null || !renderer}>
               <canvas ref={canvasRef} role="img" aria-label={mode === "video" ? (videoMode === "front" ? "Prévia da frente do cartão em movimento" : "Prévia do cartão virando") : `${face === "front" ? "Frente" : "Verso"} do cartão ${aura.symbols.number}, ${aura.symbols.archetype}`} />
-              {mode === "image" && <button type="button" className="share-turn" disabled={phase !== "rest"} aria-label={face === "front" ? "Virar para o verso" : "Virar para a frente"} onClick={() => flow.setFace(otherSide(face))} />}
+              {mode === "image" && <button type="button" className="share-turn" style={{ inset: `${SWING * 100}%` }} disabled={phase !== "rest"} aria-label={face === "front" ? "Virar para o verso" : "Virar para a frente"} onClick={() => flow.setFace(otherSide(face))} />}
             </div>
             {videoUrl && <video className="share-card" src={videoUrl} loop muted playsInline autoPlay={!reducedMotion()} controls={reducedMotion()} aria-label={videoMode === "front" ? "Vídeo da frente do cartão" : "Vídeo do cartão com verso"} />}
             {!renderer && <span className="waiting-thread" aria-hidden="true" />}

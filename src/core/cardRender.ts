@@ -19,14 +19,18 @@ export interface CardTools {
   measurePath: (d: string) => number;
 }
 
-export interface SceneOptions {
+export interface Framing {
+  framed?: boolean;
+}
+
+export interface SceneOptions extends Framing {
   mode?: VideoMode;
 }
 
 export interface CardRenderer {
-  drawFace(canvas: HTMLCanvasElement, face: CardFace, progress?: number | null): void;
+  drawFace(canvas: HTMLCanvasElement, face: CardFace, progress?: number | null, options?: Framing): void;
   drawScene(canvas: HTMLCanvasElement, progress: number, options?: SceneOptions): void;
-  drawTurn(canvas: HTMLCanvasElement, to: CardFace, amount: number, progress: number): void;
+  drawTurn(canvas: HTMLCanvasElement, to: CardFace, amount: number, progress: number, options?: Framing): void;
   dispose(): void;
 }
 
@@ -216,7 +220,8 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const star = createPath(STAR);
   const owned: HTMLCanvasElement[] = [];
   let sheet: Sheet = sheetOf(CARD.width);
-  let printed = 0;
+  let framed = true;
+  let printed = "";
   let pressed = "";
   let surrounded = "";
   let shown: { canvas: HTMLCanvasElement; moment: string } | null = null;
@@ -541,13 +546,15 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.restore();
   };
 
-  const prepare = (width: number) => {
-    if (printed === width) return;
-    printed = width;
-    sheet = sheetOf(width);
+  const prepare = (width: number, whole: boolean) => {
+    const print = `${width}:${whole}`;
+    if (printed === print) return;
+    printed = print;
+    framed = whole;
+    sheet = sheetOf(width, whole);
     pressed = surrounded = "";
     shown = null;
-    for (const [canvas, wide, tall] of [[leaf, sheet.wide, sheet.tall], [behind, sheet.width, sheet.height]] as const) {
+    for (const [canvas, wide, tall] of [[leaf, sheet.wide, sheet.tall], [behind, whole ? sheet.width : 1, whole ? sheet.height : 1]] as const) {
       canvas.width = wide;
       canvas.height = tall;
     }
@@ -608,7 +615,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   };
 
   const surround = (progress: number, share: number, index: number, moment: string) => {
-    if (surrounded === moment) return;
+    if (!framed || surrounded === moment) return;
     surrounded = moment;
     const { width, height } = sheet;
     const ctx = behind.getContext("2d")!;
@@ -626,10 +633,13 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const develop = (ctx: Context, index: number, exposure: number) => {
     const { width, height } = sheet;
     const [x, y] = FILM_SHIFTS[index % FILM_SHIFTS.length];
+    if (!framed) ctx.globalCompositeOperation = "source-atop";
     ctx.drawImage(emulsion, (-x * width) / CARD.width, (-y * width) / CARD.width);
-    if (!exposure) return;
-    ctx.fillStyle = exposure > 0 ? `rgba(255, 255, 255, ${exposure})` : `rgba(0, 0, 0, ${-exposure})`;
-    ctx.fillRect(0, 0, width, height);
+    if (exposure) {
+      ctx.fillStyle = exposure > 0 ? `rgba(255, 255, 255, ${exposure})` : `rgba(0, 0, 0, ${-exposure})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.globalCompositeOperation = "source-over";
   };
 
   const spin = (ctx: Context, angle: number) => {
@@ -658,6 +668,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     const light = ctx.createLinearGradient(near.x, 0, far.x, 0);
     light.addColorStop(0, `rgba(${color}, ${amount * 0.55})`);
     light.addColorStop(1, `rgba(${color}, ${amount})`);
+    if (!framed) ctx.globalCompositeOperation = "source-atop";
     ctx.fillStyle = light;
     ctx.beginPath();
     ctx.moveTo(near.x, (height - tall * size * near.depth) / 2);
@@ -665,12 +676,13 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.lineTo(far.x + 0.6, (height + tall * size * far.depth) / 2);
     ctx.lineTo(near.x, (height + tall * size * near.depth) / 2);
     ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
   };
 
-  const open = (canvas: HTMLCanvasElement): Context | null => {
+  const open = (canvas: HTMLCanvasElement, whole: boolean): Context | null => {
     const ctx = canvas.getContext("2d");
     if (!ctx || !canvas.width || !canvas.height) return null;
-    prepare(canvas.width);
+    prepare(canvas.width, whole);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     return ctx;
@@ -679,12 +691,14 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const compose = (canvas: HTMLCanvasElement, ctx: Context, angle: number, index: number, exposure: number) => {
     const moment = `${pressed}|${surrounded}|${angle}`;
     if (shown?.canvas === canvas && shown.moment === moment) {
+      if (!framed) return;
       ctx.fillStyle = "rgba(0, 0, 0, 0.01)";
       ctx.fillRect(0, 0, 1, 1);
       return;
     }
     shown = { canvas, moment };
-    ctx.drawImage(behind, 0, 0);
+    if (framed) ctx.drawImage(behind, 0, 0);
+    else ctx.clearRect(0, 0, sheet.width, sheet.height);
     if (angle) spin(ctx, angle);
     else ctx.drawImage(leaf, sheet.x, sheet.y);
     develop(ctx, index, exposure);
@@ -696,8 +710,8 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   };
 
   return {
-    drawFace(canvas, face, progress = null) {
-      const ctx = open(canvas);
+    drawFace(canvas, face, progress = null, { framed: whole = true } = {}) {
+      const ctx = open(canvas, whole);
       if (!ctx) return;
       const share = face === "front" ? 1 : 0;
       if (progress === null) {
@@ -711,8 +725,8 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       surround(at, share, variant, `posto:${face}:${act.stop.index}`);
       compose(canvas, ctx, 0, variant, exposureAt(at));
     },
-    drawTurn(canvas, to, amount, progress) {
-      const ctx = open(canvas);
+    drawTurn(canvas, to, amount, progress, { framed: whole = true } = {}) {
+      const ctx = open(canvas, whole);
       if (!ctx) return;
       const { face, angle, share } = flipAt(to, amount);
       const { act, at, variant } = rest(progress);
@@ -720,8 +734,8 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       surround(at, share, variant, `giro:${share}:${act.stop.index}`);
       compose(canvas, ctx, angle, variant, exposureAt(at));
     },
-    drawScene(canvas, progress, { mode = "flip" } = {}) {
-      const ctx = open(canvas);
+    drawScene(canvas, progress, { mode = "flip", framed: whole = true } = {}) {
+      const ctx = open(canvas, whole);
       if (!ctx) return;
       if (mode === "front") {
         const seconds = VIDEO_SECONDS.front;
@@ -746,7 +760,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       aside.dispose();
       for (const canvas of owned) canvas.width = canvas.height = 0;
       owned.length = 0;
-      printed = 0;
+      printed = "";
       pressed = surrounded = "";
       shown = null;
     },

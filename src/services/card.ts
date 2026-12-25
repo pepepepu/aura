@@ -8,6 +8,8 @@ import { videoFormat } from "./share";
 const FRAME_RATE = 30;
 const BITRATE = 12_000_000;
 const PREVIEW_WIDTH = 720;
+const PREVIEW = { framed: false };
+const FILE = { framed: true };
 const TAIL_MS = 80;
 const FRAME_GAP_MS = 1000 / FRAME_RATE - 5;
 export const TURN_SECONDS = 1.1;
@@ -76,8 +78,8 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
   const show = (face: CardFace, still: boolean) => {
     halt();
     size(PREVIEW_WIDTH);
-    renderer.drawFace(canvas, face, still ? null : flowing());
-    if (!still) loop(CARD.seconds, () => renderer.drawFace(canvas, face, flowing()));
+    renderer.drawFace(canvas, face, still ? null : flowing(), PREVIEW);
+    if (!still) loop(CARD.seconds, () => renderer.drawFace(canvas, face, flowing(), PREVIEW));
   };
 
   return {
@@ -90,21 +92,21 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
         const amount = Math.max(0, now - start) / 1000 / TURN_SECONDS;
         if (amount >= 1) return show(to, false);
         frame = requestAnimationFrame(tick);
-        renderer.drawTurn(canvas, to, amount, flowing());
+        renderer.drawTurn(canvas, to, amount, flowing(), PREVIEW);
       };
       frame = requestAnimationFrame(tick);
     },
     rehearse(mode, still) {
       halt();
       size(PREVIEW_WIDTH);
-      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, { mode });
-      if (!still) loop(VIDEO_SECONDS[mode], (progress) => renderer.drawScene(canvas, progress, { mode }));
+      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, { mode, ...PREVIEW });
+      if (!still) loop(VIDEO_SECONDS[mode], (progress) => renderer.drawScene(canvas, progress, { mode, ...PREVIEW }));
     },
     toPng(face) {
       const sheet = document.createElement("canvas");
       sheet.width = CARD.width;
       sheet.height = CARD.height;
-      renderer.drawFace(sheet, face);
+      renderer.drawFace(sheet, face, null, FILE);
       return new Promise((resolve, reject) =>
         sheet.toBlob((blob) => {
           sheet.width = sheet.height = 0;
@@ -118,7 +120,7 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
       const format = videoFormat();
       if (!format) return Promise.reject(new Error("Gravação indisponível"));
       size(CARD.width);
-      renderer.drawScene(canvas, 0, { mode });
+      renderer.drawScene(canvas, 0, { mode, ...FILE });
       return new Promise<Blob>((resolve, reject) => {
         const stream = canvas.captureStream(FRAME_RATE);
         const recorder = new MediaRecorder(stream, { mimeType: format.type, videoBitsPerSecond: BITRATE });
@@ -167,7 +169,7 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
           if (progress < 1) frame = requestAnimationFrame(tick);
           if (now - last < FRAME_GAP_MS && progress < 1) return;
           last = now;
-          renderer.drawScene(canvas, progress, { mode });
+          renderer.drawScene(canvas, progress, { mode, ...FILE });
           if (progress - told >= 0.02) onProgress((told = progress));
           if (progress === 1) tail = setTimeout(() => recorder.state !== "inactive" && recorder.stop(), TAIL_MS);
         };
