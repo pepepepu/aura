@@ -2,7 +2,7 @@
 
 <img src="docs/readme/banner.png" alt="aura em itálico no centro de um medalhão gravado, sobre um gradiente de lilás e azul" width="100%" />
 
-# aura — A Luz de Cada Música
+# aura, a luz de cada música
 ### **A música, por dentro.**
 
 ![Entrada](https://img.shields.io/badge/ENTRADA-1_%C2%B7_2_%C2%B7_3_M%C3%9ASICAS-B3A8E0?style=for-the-badge&labelColor=20182F)
