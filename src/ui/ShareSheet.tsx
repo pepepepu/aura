@@ -1,5 +1,4 @@
-import { gsap } from "gsap";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Aura } from "../core/aura";
 import { VIDEO_SECONDS, type CardFace, type VideoMode } from "../core/cardLayout";
 import type { CardRenderer } from "../core/cardRender";
@@ -109,8 +108,6 @@ export function ShareActions({ state, flow, ready, shares }: ShareActionsProps) 
 export function ShareSheet({ aura, songs, hues, onClose }: ShareSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const leafRef = useRef<HTMLDivElement>(null);
-  const sheenRef = useRef<HTMLSpanElement>(null);
   const shownRef = useRef<CardFace>("front");
   const stageRef = useRef<CardStage | null>(null);
   const [renderer, setRenderer] = useState<CardRenderer | null>(null);
@@ -180,32 +177,12 @@ export function ShareSheet({ aura, songs, hues, onClose }: ShareSheetProps) {
     else stage.show(shownRef.current, reducedMotion());
   }, [renderer, mode, videoMode, phase, videoUrl, flow]);
 
-  const land = useCallback((next: CardFace) => {
-    shownRef.current = next;
-    stageRef.current?.show(next, reducedMotion());
-  }, []);
-
   useLayoutEffect(() => {
     if (shownRef.current === face) return;
-    const leaf = leafRef.current;
-    const sheen = sheenRef.current;
-    if (!leaf || !sheen || reducedMotion()) return land(face);
-    const turn = gsap.timeline();
-    turn
-      .set(leaf, { willChange: "transform" })
-      .to(leaf, { rotationY: -4, duration: 0.12, ease: "sine.out" })
-      .to(leaf, { rotationY: 90, duration: 0.34, ease: "sine.in" })
-      .to(sheen, { opacity: 0.5, duration: 0.34, ease: "sine.in" }, "<")
-      .call(() => land(face))
-      .set(leaf, { rotationY: -90 })
-      .set(sheen, { backgroundColor: "#fff", opacity: 0.14 })
-      .to(leaf, { rotationY: 0, duration: 0.56, ease: "power2.out", clearProps: "transform,willChange" })
-      .to(sheen, { opacity: 0, duration: 0.46, ease: "sine.out", clearProps: "opacity,backgroundColor" }, "<");
-    return () => {
-      turn.kill();
-      gsap.set([leaf, sheen], { clearProps: "transform,willChange,opacity,backgroundColor" });
-    };
-  }, [face, land]);
+    shownRef.current = face;
+    if (reducedMotion()) stageRef.current?.show(face, true);
+    else stageRef.current?.turn(face);
+  }, [face]);
 
   return (
     <div ref={sheetRef} className="share" role="dialog" aria-modal="true" aria-label="Compartilhar aura">
@@ -231,12 +208,11 @@ export function ShareSheet({ aura, songs, hues, onClose }: ShareSheetProps) {
           </div>
         ) : (
           <>
-            <div ref={leafRef} className="share-card" data-scene={mode} hidden={videoUrl !== null || !renderer}>
+            <div className="share-card" hidden={videoUrl !== null || !renderer}>
               <canvas ref={canvasRef} role="img" aria-label={mode === "video" ? (videoMode === "front" ? "Prévia da frente do cartão em movimento" : "Prévia do cartão virando") : `${face === "front" ? "Frente" : "Verso"} do cartão ${aura.symbols.number}, ${aura.symbols.archetype}`} />
-              <span ref={sheenRef} className="share-sheen" aria-hidden="true" />
               {mode === "image" && <button type="button" className="share-turn" disabled={phase !== "rest"} aria-label={face === "front" ? "Virar para o verso" : "Virar para a frente"} onClick={() => flow.setFace(otherSide(face))} />}
             </div>
-            {videoUrl && <video className="share-card" data-scene="video" src={videoUrl} loop muted playsInline autoPlay={!reducedMotion()} controls={reducedMotion()} aria-label={videoMode === "front" ? "Vídeo da frente do cartão" : "Vídeo do cartão com verso"} />}
+            {videoUrl && <video className="share-card" src={videoUrl} loop muted playsInline autoPlay={!reducedMotion()} controls={reducedMotion()} aria-label={videoMode === "front" ? "Vídeo da frente do cartão" : "Vídeo do cartão com verso"} />}
             {!renderer && <span className="waiting-thread" aria-hidden="true" />}
           </>
         )}

@@ -10,6 +10,7 @@ const BITRATE = 12_000_000;
 const PREVIEW_WIDTH = 720;
 const TAIL_MS = 80;
 const FRAME_GAP_MS = 1000 / FRAME_RATE - 5;
+export const TURN_SECONDS = 1.1;
 
 const watchers = new Set<() => void>();
 let filming = false;
@@ -30,6 +31,7 @@ export function watchFilming(watcher: () => void): () => void {
 
 export interface CardStage {
   show(face: CardFace, still: boolean): void;
+  turn(to: CardFace): void;
   rehearse(mode: VideoMode, still: boolean): void;
   toPng(face: CardFace): Promise<Blob>;
   record(options: { mode: VideoMode; signal: AbortSignal; onProgress: (progress: number) => void }): Promise<Blob>;
@@ -43,6 +45,7 @@ export async function prepareCard(aura: Aura, songs: readonly Song[], hues?: rea
 }
 
 export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRenderer): CardStage {
+  const born = performance.now();
   let frame = 0;
 
   const size = (width: number) => {
@@ -68,18 +71,34 @@ export function createCardStage(canvas: HTMLCanvasElement, renderer: CardRendere
     frame = requestAnimationFrame(tick);
   };
 
+  const flowing = () => ((performance.now() - born) / 1000 / CARD.seconds) % 1;
+
+  const show = (face: CardFace, still: boolean) => {
+    halt();
+    size(PREVIEW_WIDTH);
+    renderer.drawFace(canvas, face, still ? null : flowing());
+    if (!still) loop(CARD.seconds, () => renderer.drawFace(canvas, face, flowing()));
+  };
+
   return {
-    show(face, still) {
+    show,
+    turn(to) {
       halt();
       size(PREVIEW_WIDTH);
-      renderer.drawFace(canvas, face, still ? null : 0);
-      if (!still) loop(CARD.seconds, (progress) => renderer.drawFace(canvas, face, progress));
+      const start = performance.now();
+      const tick = (now: number) => {
+        const amount = Math.max(0, now - start) / 1000 / TURN_SECONDS;
+        if (amount >= 1) return show(to, false);
+        frame = requestAnimationFrame(tick);
+        renderer.drawTurn(canvas, to, amount, flowing());
+      };
+      frame = requestAnimationFrame(tick);
     },
     rehearse(mode, still) {
       halt();
       size(PREVIEW_WIDTH);
-      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, { mode, open: true });
-      if (!still) loop(VIDEO_SECONDS[mode], (progress) => renderer.drawScene(canvas, progress, { mode, open: true }));
+      renderer.drawScene(canvas, still ? STILL_PROGRESS : 0, { mode });
+      if (!still) loop(VIDEO_SECONDS[mode], (progress) => renderer.drawScene(canvas, progress, { mode }));
     },
     toPng(face) {
       const sheet = document.createElement("canvas");

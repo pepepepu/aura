@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTrackAura } from "../src/core/aura";
 import { paletteFromPixels } from "../src/core/palette";
-import type { CardFace, VideoMode } from "../src/core/cardLayout";
+import { CARD, VIDEO_SECONDS, type CardFace, type VideoMode } from "../src/core/cardLayout";
+import { STILL_PROGRESS, type CardRenderer } from "../src/core/cardRender";
+import { createCardStage, TURN_SECONDS } from "../src/services/card";
 import { createShareFlow, deliverFile, fileNameOf, videoFormat, type Delivery, type ShareState } from "../src/services/share";
 import { ShareActions, ShareSheet } from "../src/ui/ShareSheet";
 
@@ -330,5 +332,79 @@ describe("janela de compartilhamento", () => {
     const done = renderToStaticMarkup(<ShareActions state={{ ...state, phase: "rest", videoUrl: "blob:1" }} flow={makeFlow()} ready shares />);
     expect(done).toContain("Salvar / Compartilhar");
     expect(done).toContain("MP4 · 9,4 s · sem som");
+  });
+});
+
+describe("prévia do cartão enquadrado", () => {
+  function stageOf() {
+    let clock = 0;
+    let queue: ((now: number) => void)[] = [];
+    vi.stubGlobal("performance", { now: () => clock });
+    vi.stubGlobal("requestAnimationFrame", (job: (now: number) => void) => queue.push(job));
+    vi.stubGlobal("cancelAnimationFrame", () => {
+      queue = [];
+    });
+    const renderer = { drawFace: vi.fn(), drawScene: vi.fn(), drawTurn: vi.fn(), dispose: vi.fn() } satisfies CardRenderer;
+    const canvas = { width: 0, height: 0 } as HTMLCanvasElement;
+    const run = (seconds: number) => {
+      const end = clock + seconds * 1000;
+      while (clock < end && queue.length) {
+        clock += 1000 / 60;
+        const jobs = queue;
+        queue = [];
+        for (const job of jobs) job(clock);
+      }
+    };
+    return { stage: createCardStage(canvas, renderer), renderer, canvas, run, waiting: () => queue.length };
+  }
+
+  it("vira a carta dentro do quadro e pousa na outra face, sem voltar o relógio do fundo", () => {
+    const { stage, renderer, run } = stageOf();
+    stage.show("front", false);
+    run(0.5);
+    const before = renderer.drawFace.mock.calls.at(-1)!;
+    expect(before[1]).toBe("front");
+    renderer.drawFace.mockClear();
+    stage.turn("back");
+    run(TURN_SECONDS + 0.3);
+    const turns = renderer.drawTurn.mock.calls;
+    expect(turns.length).toBeGreaterThan(30);
+    expect(turns.every(([, to]) => to === "back")).toBe(true);
+    turns.slice(1).forEach(([, , amount], i) => expect(amount).toBeGreaterThan(turns[i][2]));
+    expect(turns.at(-1)![2]).toBeLessThan(1);
+    const landed = renderer.drawFace.mock.calls;
+    expect(landed.length).toBeGreaterThan(0);
+    expect(landed.every(([, face]) => face === "back")).toBe(true);
+    const clock = [before[2], ...turns.map(([, , , progress]) => progress), ...landed.map(([, , progress]) => progress)];
+    clock.slice(1).forEach((progress, i) => expect(progress).toBeGreaterThanOrEqual(clock[i]));
+    stage.dispose();
+  });
+
+  it("fica parada, sem giro nem fundo em movimento, quando a pessoa prefere menos movimento", () => {
+    const { stage, renderer, run, waiting } = stageOf();
+    stage.show("front", true);
+    stage.show("back", true);
+    stage.rehearse("front", true);
+    stage.rehearse("flip", true);
+    run(1);
+    expect(waiting()).toBe(0);
+    expect(renderer.drawFace.mock.calls.map(([, face, progress]) => [face, progress])).toEqual([["front", null], ["back", null]]);
+    expect(renderer.drawScene.mock.calls.map(([, progress, options]) => [progress, options])).toEqual([[STILL_PROGRESS, { mode: "front" }], [STILL_PROGRESS, { mode: "flip" }]]);
+    expect(renderer.drawTurn).not.toHaveBeenCalled();
+  });
+
+  it("interrompe a virada ao trocar de modo e zera o quadro ao sair", () => {
+    const { stage, renderer, canvas, run, waiting } = stageOf();
+    stage.turn("back");
+    run(0.3);
+    const turned = renderer.drawTurn.mock.calls.length;
+    stage.rehearse("flip", false);
+    run(VIDEO_SECONDS.flip / 4);
+    expect(renderer.drawTurn).toHaveBeenCalledTimes(turned);
+    expect(renderer.drawFace).not.toHaveBeenCalled();
+    expect(canvas.width / canvas.height).toBeCloseTo(CARD.width / CARD.height, 6);
+    stage.dispose();
+    expect(waiting()).toBe(0);
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
   });
 });

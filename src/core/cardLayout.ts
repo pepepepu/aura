@@ -2,7 +2,8 @@ import type { Aura } from "./aura";
 import { plateOf } from "./plate";
 
 export const CARD = { width: 1080, height: 1920, seconds: 9.4 };
-export const CARD_SAFE = { top: 134, bottom: 134 };
+export const CARD_SAFE = { top: 104, bottom: 104 };
+export const MAT = 0.05;
 export const COLOPHON = "aaauraaa.vercel.app";
 
 export type VideoMode = "front" | "flip";
@@ -10,6 +11,23 @@ export const VIDEO_SECONDS: Record<VideoMode, number> = { front: 6, flip: CARD.s
 
 export type CardFace = "front" | "back";
 export const FACES: readonly CardFace[] = ["front", "back"];
+
+export interface Sheet {
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  wide: number;
+  tall: number;
+}
+
+export function sheetOf(width: number): Sheet {
+  const height = Math.round((CARD.height * width) / CARD.width);
+  const x = Math.round(width * MAT);
+  const wide = width - x * 2;
+  const tall = Math.round((CARD.height * wide) / CARD.width);
+  return { width, height, x, y: Math.round((height - tall) / 2), wide, tall };
+}
 
 export interface CardSong {
   title: string;
@@ -55,18 +73,18 @@ type Context = CanvasRenderingContext2D;
 
 const FAMILY = '"Libre Caslon Condensed"';
 const FONT_TIMEOUT_MS = 6000;
-export const MARGIN = 84;
+export const MARGIN = 72;
 export const INNER = CARD.width - MARGIN * 2;
-export const CROWN = 128;
-export const FOOT = 1776;
+export const CROWN = 104;
+export const FOOT = 1804;
 
-const TITLE_WIDTH = 880;
-const READING_WIDTH = 740;
-const NUMBER = { size: 800, width: 836 };
+const TITLE_WIDTH = 920;
+const READING_WIDTH = 800;
+const NUMBER = { size: 860, width: 900 };
 export const TITLE_LEADING = 1.05;
 
-export const INDEX: Face = { size: 28, weight: 500, spacing: 0.2 };
-export const MARK: Face = { size: 60, italic: true, spacing: -0.02 };
+export const INDEX: Face = { size: 30, weight: 500, spacing: 0.2 };
+export const MARK: Face = { size: 65, italic: true, spacing: -0.02 };
 export const SEAL: Face = { size: 104, italic: true, spacing: -0.02 };
 export const NUMERAL: Face = { size: 40, weight: 500, spacing: 0.2 };
 
@@ -161,23 +179,23 @@ export function shorten(ctx: Context, text: string, face: Face, limit: number): 
 
 
 const ROWS = [
-  { thumb: 136, gap: 0 },
-  { thumb: 104, gap: 16 },
-  { thumb: 88, gap: 14 },
+  { thumb: 148, gap: 0 },
+  { thumb: 112, gap: 17 },
+  { thumb: 95, gap: 15 },
 ];
 
 export function layoutFront(ctx: Context, { symbols: { number, archetype, reading } }: Aura, songs: number): FrontLayout {
   const { thumb, gap: between } = ROWS[Math.max(1, Math.min(ROWS.length, songs)) - 1];
   const row = thumb + between;
-  const rule = FOOT - 84 - (row * songs - between) - 34;
+  const rule = FOOT - 90 - (row * songs - between) - 36;
   const top = CROWN;
   const bottom = rule - 56;
   for (let shrink = 1; ; shrink -= 0.02) {
     const numeral: Face = { size: NUMBER.size * shrink, spacing: -0.055 };
     numeral.size *= Math.min(1, (NUMBER.width * shrink) / measure(ctx, number, numeral));
-    const title: Face = { size: 128 * Math.max(0.72, shrink), spacing: -0.02 };
+    const title: Face = { size: 138 * Math.max(0.72, shrink), spacing: -0.02 };
     if (wrap(ctx, archetype, title, TITLE_WIDTH).length > 1) title.size *= 0.96;
-    const verse: Face = { size: Math.round([46, 44, 43][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
+    const verse: Face = { size: Math.round([50, 48, 47][Math.min(songs, 3) - 1] * Math.max(0.84, shrink)), italic: true };
     const titleLines = wrap(ctx, archetype, title, TITLE_WIDTH);
     const readingLines = sentencesOf(reading).flatMap((sentence) => wrap(ctx, sentence, verse, READING_WIDTH));
     ctx.font = fontOf(numeral);

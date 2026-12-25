@@ -1,7 +1,8 @@
 import type { AuraField } from "./aura";
 import { createAuraRenderer, GRAIN_TILE, paintFilm, prepareAura, STILL_TIME, type AudioSignal, type PreparedAura } from "./auraRender";
-import { CARD, COLOPHON, FACES, fontOf, CROWN, FOOT, INDEX, INNER, layoutFront, MARGIN, MARK, measure, NUMERAL, SEAL, shorten, TITLE_LEADING, VIDEO_SECONDS, write, type CardFace, type CardText, type Face, type FrontLayout, type VideoMode } from "./cardLayout";
-import { hexToRgb } from "./color";
+import { CARD, COLOPHON, FACES, fontOf, CROWN, FOOT, INDEX, INNER, layoutFront, MARGIN, MARK, measure, NUMERAL, SEAL, sheetOf, shorten, TITLE_LEADING, VIDEO_SECONDS, write, type CardFace, type CardText, type Face, type FrontLayout, type Sheet, type VideoMode } from "./cardLayout";
+import { crossedColors, driftGround, GROUND_REACH, groundOf, openEdge } from "./cardGround";
+import { hexToOklab, hexToRgb, oklabToHex, type Oklab } from "./color";
 import { ENGRAVING, engravingOf, STAR, VERSO, versoOf, type Stroke } from "./engraving";
 import { hashString, seeded } from "./hash";
 import { blendAura, etchRing, gatherAt, INTERLUDE_SECONDS, registerAt, ringsAt, stageAura, stopFrame, type StopFrame } from "./interludeRender";
@@ -20,12 +21,12 @@ export interface CardTools {
 
 export interface SceneOptions {
   mode?: VideoMode;
-  open?: boolean;
 }
 
 export interface CardRenderer {
   drawFace(canvas: HTMLCanvasElement, face: CardFace, progress?: number | null): void;
   drawScene(canvas: HTMLCanvasElement, progress: number, options?: SceneOptions): void;
+  drawTurn(canvas: HTMLCanvasElement, to: CardFace, amount: number, progress: number): void;
   dispose(): void;
 }
 
@@ -39,12 +40,19 @@ const BREATH_SECONDS = 3.1;
 const VARIANTS = [0, 1, 2, 3, 1, 0, 3, 2, 0, 2, 1, 3];
 const TAU = Math.PI * 2;
 const DETAIL = 9_000;
-const GROUND_DETAIL = 1_600;
+const GROUND_DETAIL = 4_000;
+const GROUND_RATE = 15;
 const GRAIN_SHEETS = 4;
 const GRAIN_RATE = 12;
-const LEAF = { dip: 0.16, distance: 3_600, slices: 40 };
+const LEAF = { dip: 0.08, distance: 3_600, slices: 40 };
 const TURN = { out: 3.3, outSeconds: 1, home: 8.5, homeSeconds: 0.9 };
-const HAZE = 0.5;
+const FILM_PAD = 96;
+const FILM_SHIFTS = [
+  [0, 0],
+  [61, 23],
+  [17, 80],
+  [90, 47],
+];
 const ACT_SECONDS = 2.6;
 const STROKE_SHARE = 0.4;
 const NAME_SPAN = { from: 0.3, letter: 0.32, step: 0.12 };
@@ -57,20 +65,26 @@ const ABSORB = [
 ];
 const BITE = { type: 0.62, foot: 0.2 };
 const EXPOSURE = 0.016;
+const QUIET = 0.5;
 const VERSO_LINE = 0.62;
 const RING_REACH = [1, 1.28, 1.12];
 export const STILL_PROGRESS = 0.6;
 
-const SONG: Face = { size: 47, spacing: 0.01 };
-const ARTIST: Face = { size: 37, italic: true, spacing: 0.01 };
-const LINE: Face = { size: 40, spacing: 0.01 };
-const NAME: Face = { size: 32, italic: true, spacing: 0.01 };
-const ADDRESS: Face = { size: 29, spacing: 0.05 };
+const SONG: Face = { size: 50, spacing: 0.01 };
+const ARTIST: Face = { size: 40, italic: true, spacing: 0.01 };
+const LINE: Face = { size: 43, spacing: 0.01 };
+const NAME: Face = { size: 35, italic: true, spacing: 0.01 };
+const ADDRESS: Face = { size: 32, spacing: 0.05 };
 
 const alpha = (hex: string, amount: number) => {
   const { r, g, b } = hexToRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${amount})`;
 };
+
+export function quietOf({ ink, inkSoft }: Pick<AuraField, "ink" | "inkSoft">): string {
+  const firm = hexToOklab(ink);
+  return oklabToHex(hexToOklab(inkSoft).map((value, i) => value + (firm[i] - value) * QUIET) as Oklab);
+}
 
 export function toDuotone(source: ArrayLike<number>, shade: string, glow: string, out: Uint8ClampedArray): void {
   const dark = Object.values(hexToRgb(shade)) as number[];
@@ -88,15 +102,14 @@ export function toDuotone(source: ArrayLike<number>, shade: string, glow: string
 }
 
 export function backFieldOf(field: AuraField): AuraField {
-  const order = ["core", "halo", "veil"] as const;
-  const colors = order.map((role) => (field.layers.find((layer) => layer.role === role) ?? field.layers[0]).color);
+  const colors = crossedColors(field);
   const places = { core: { x: 0.5, y: 0.5, radius: 0.34 }, halo: { x: 0.44, y: 0.36, radius: 0.5 }, veil: { x: 0.56, y: 0.94, radius: 0.46 } };
   return {
     ...field,
     layers: field.layers.map((layer) => {
       const place = places[layer.role];
       const near = field.layers.find(({ role }) => role === layer.role) === layer;
-      return { ...layer, color: colors[(order.indexOf(layer.role) + 1) % order.length], x: near ? place.x : 1 - place.x, y: near ? place.y : 1 - place.y, radius: place.radius };
+      return { ...layer, color: colors[layer.role], x: near ? place.x : 1 - place.x, y: near ? place.y : 1 - place.y, radius: place.radius };
     }),
   };
 }
@@ -120,15 +133,25 @@ export function turnAt(progress: number): { face: CardFace; angle: number; share
   const turns = turnEase((time - TURN.out) / TURN.outSeconds) + turnEase((time - TURN.home) / TURN.homeSeconds);
   const half = turns * Math.PI;
   const face: CardFace = turns > 0.5 && turns < 1.5 ? "front" : "back";
-  const angle = face === "front" ? half - Math.PI : turns >= 1.5 ? half - TAU : half;
-  return { face, angle: Math.abs(angle) < 1e-6 ? 0 : angle, share: Math.max(0, Math.min(1, turns > 1 ? 2 - turns : turns)) };
+  return { face, angle: settle(face === "front" ? half - Math.PI : turns >= 1.5 ? half - TAU : half), share: span(turns > 1 ? 2 - turns : turns) };
 }
+
+const span = (value: number) => Math.max(0, Math.min(1, value));
+
+const settle = (angle: number) => (Math.abs(angle) < 1e-6 ? 0 : angle);
 
 const anchorOf = (face: CardFace, progress: number) => {
   const leaving = wrapped(progress) < TURN.home;
   const time = face === "back" ? (leaving ? TURN.out : CARD.seconds - 1e-3) : leaving ? TURN.out + TURN.outSeconds : TURN.home;
   return time / CARD.seconds;
 };
+
+export function flipAt(to: CardFace, amount: number): { face: CardFace; angle: number; share: number } {
+  const turned = turnEase(amount);
+  const face = turned > 0.5 ? to : to === "front" ? "back" : "front";
+  const share = span(turned);
+  return { face, angle: settle((turned - (turned > 0.5 ? 1 : 0)) * Math.PI), share: to === "front" ? share : 1 - share };
+}
 
 export interface Act {
   gather: number;
@@ -144,8 +167,6 @@ export function actAt(progress: number): Act {
   return { gather: gatherAt(share * INTERLUDE_SECONDS, 0), form: share, stop: { index, time: played } };
 }
 
-const span = (value: number) => Math.max(0, Math.min(1, value));
-
 export const strokeForm = (form: number, order: number, count: number) => span((form - (1 - STROKE_SHARE) * (order / Math.max(1, count - 1))) / STROKE_SHARE);
 
 export const letterForm = (form: number, index: number) => span((form - NAME_SPAN.from - NAME_SPAN.step * index) / NAME_SPAN.letter);
@@ -154,7 +175,7 @@ export const variantOf = (index: number) => VARIANTS[((index % VARIANTS.length) 
 
 export function sheenOf(angle: number): { color: string; amount: number } {
   const lean = Math.sin(angle);
-  return lean > 0 ? { color: "0, 0, 0", amount: 0.3 * lean ** 1.4 } : { color: "255, 255, 255", amount: 0.2 * (-lean) ** 2 * Math.cos(angle) };
+  return lean > 0 ? { color: "0, 0, 0", amount: 0.2 * lean ** 1.4 } : { color: "255, 255, 255", amount: 0.16 * (-lean) ** 2 * Math.cos(angle) };
 }
 
 export function exposureAt(progress: number, seconds = CARD.seconds): number {
@@ -175,13 +196,13 @@ const reachOf = ({ x = 0, y = 0 }: Stroke, order: number, count: number) => (x |
 export function createCardRenderer({ aura, songs, covers, hues: given }: CardInput, { createCanvas = createDomCanvas, createPath = createDomPath, measurePath = measureDomPath }: Partial<CardTools> = {}): CardRenderer {
   const { field, symbols } = aura;
   const plate = plateOf(aura);
+  const quiet = quietOf(field);
   const fields = { front: field, back: backFieldOf(field) };
-  const lit = { front: prepareAura(fields.front), back: prepareAura(fields.back) };
+  const lit = { front: openEdge(prepareAura(fields.front), field), back: openEdge(prepareAura(fields.back), field) };
   const settled = { front: { ...lit.front }, back: { ...lit.back } };
-  const around: PreparedAura = { ...lit.back };
+  const grounds = { front: groundOf(fields.front), back: groundOf(fields.back) };
+  const around: PreparedAura = { ...grounds.front };
   const lights = { front: createAuraRenderer(lit.front, createCanvas), back: createAuraRenderer(lit.back, createCanvas) };
-  const beneath: PreparedAura = { ...lit.back };
-  const haze = (lit.front.layers[field.layers.findIndex(({ role }) => role === "veil")] ?? lit.front.layers[0]).color;
   const aside = createAuraRenderer(around, createCanvas);
   const hues = given?.length === songs.length ? given : songs.map((_, i) => (field.layers.find(({ track }) => track === i) ?? field.layers[0]).color);
   const ornament = versoOf(plate).map((stroke, order, all) => ({
@@ -194,9 +215,11 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const strokes = engravingOf(plate).map((stroke) => ({ ...stroke, path: createPath(stroke.d) }));
   const star = createPath(STAR);
   const owned: HTMLCanvasElement[] = [];
+  let sheet: Sheet = sheetOf(CARD.width);
   let printed = 0;
   let pressed = "";
   let surrounded = "";
+  let shown: { canvas: HTMLCanvasElement; moment: string } | null = null;
 
   const own = (width = 1, height = 1) => {
     const canvas = createCanvas();
@@ -211,6 +234,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   const plateInk = own();
   const leaf = own();
   const behind = own();
+  const emulsion = own();
   const sheets: Record<CardFace, HTMLCanvasElement[]> = { front: [], back: [] };
   for (const face of FACES) sheets[face] = Array.from({ length: GRAIN_SHEETS }, () => own());
   const film = own(GRAIN_TILE, GRAIN_TILE);
@@ -238,16 +262,18 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     return ctx;
   };
 
-  const coat = (ctx: Context) => {
+  const coat = () => {
+    const pad = Math.round((FILM_PAD * sheet.width) / CARD.width);
+    emulsion.width = sheet.width + pad;
+    emulsion.height = sheet.height + pad;
+    const ctx = emulsion.getContext("2d")!;
     const pattern = ctx.createPattern(film, "repeat");
     if (!pattern) return;
-    const texel = (224 / GRAIN_TILE) * PIXEL;
-    ctx.save();
+    const texel = ((224 / GRAIN_TILE) * PIXEL * sheet.width) / CARD.width;
     ctx.scale(texel, texel);
     ctx.globalAlpha = FILM_OPACITY;
     ctx.fillStyle = pattern;
-    ctx.fillRect(0, 0, CARD.width / texel, CARD.height / texel);
-    ctx.restore();
+    ctx.fillRect(0, 0, emulsion.width / texel, emulsion.height / texel);
   };
 
   const rule = (ctx: Context, y: number, from = MARGIN, length = INNER) => {
@@ -256,18 +282,22 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
   };
 
   const ink = (ctx: Context, soft = false) => {
-    ctx.fillStyle = soft ? field.inkSoft : field.ink;
+    ctx.fillStyle = soft ? quiet : field.ink;
     return ctx;
   };
 
-  const grainOn = (ctx: Context, face: CardFace, width: number, height: number, index: number, share = 1) =>
+  const grainOn = (ctx: Context, face: CardFace, index: number, share = 1, x = sheet.x, y = sheet.y) => {
+    ctx.save();
+    ctx.translate(-x, -y);
     lights[face].grain(ctx, {
-      width,
-      height,
+      width: sheet.width,
+      height: sheet.height,
       share,
       grainTime: (index + 0.5) / GRAIN_RATE,
-      grainSize: Math.max(1, Math.round((PIXEL * 0.8 * width) / CARD.width)),
+      grainSize: Math.max(1, Math.round((PIXEL * 0.8 * sheet.width) / CARD.width)),
     });
+    ctx.restore();
+  };
 
   const engrave = (ctx: Context, drawing: (Stroke & { path: Path2D })[], middle: number, unit: number, opacity: number, variant = 0) => {
     const random = seeded(hashString(`gravura:${variant}`));
@@ -364,7 +394,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       ctx.beginPath();
       ctx.rect(0, from, width, to - from);
       ctx.clip();
-      grainOn(ctx, face, width, height, variant, share);
+      grainOn(ctx, face, variant, share);
       ctx.restore();
     }
     ctx.globalCompositeOperation = "source-over";
@@ -380,10 +410,9 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
 
   const sheetFor = (face: CardFace, width: number, variant: number): Context => {
     const ctx = paper(sheets[face][variant], width);
-    const height = sheets[face][variant].height;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    grainOn(ctx, face, width, height, variant);
+    grainOn(ctx, face, variant);
     ctx.restore();
     return ctx;
   };
@@ -438,7 +467,6 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     lay(ctx, etching);
     steep(width, "front", variant, plan.rule - 20);
     lay(ctx, plateInk);
-    coat(ctx);
   };
 
   const paintSeal = (ctx: Context, form: number) => {
@@ -474,7 +502,6 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     paintSeal(paper(plateRaw, width), 1);
     steep(width, "back", variant);
     lay(ctx, plateInk);
-    coat(ctx);
   };
 
   const traceBack = (ctx: Context, width: number, form: number, variant: number) => {
@@ -511,16 +538,23 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     });
     ctx.restore();
     paintSeal(ctx, form);
-    coat(ctx);
     ctx.restore();
   };
 
   const prepare = (width: number) => {
     if (printed === width) return;
     printed = width;
-    const plan = setType(width);
-    for (let variant = 0; variant < GRAIN_SHEETS; variant++) paintFront(width, variant, plan);
-    for (let variant = 0; variant < GRAIN_SHEETS; variant++) paintBack(width, variant);
+    sheet = sheetOf(width);
+    pressed = surrounded = "";
+    shown = null;
+    for (const [canvas, wide, tall] of [[leaf, sheet.wide, sheet.tall], [behind, sheet.width, sheet.height]] as const) {
+      canvas.width = wide;
+      canvas.height = tall;
+    }
+    coat();
+    const plan = setType(sheet.wide);
+    for (let variant = 0; variant < GRAIN_SHEETS; variant++) paintFront(sheet.wide, variant, plan);
+    for (let variant = 0; variant < GRAIN_SHEETS; variant++) paintBack(sheet.wide, variant);
     for (const scratch of [etching, plateRaw, plateInk]) scratch.width = scratch.height = 1;
   };
 
@@ -541,9 +575,8 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     ctx.restore();
   };
 
-  const paintFace = (ctx: Context, face: CardFace, progress: number | null, width: number, act: Act, seconds = CARD.seconds) => {
-    prepare(width);
-    const height = Math.round((CARD.height * width) / CARD.width);
+  const paintFace = (ctx: Context, face: CardFace, progress: number | null, act: Act, seconds: number) => {
+    const { wide: width, tall: height } = sheet;
     const { gather, form, stop } = act;
     const variant = progress === null ? 0 : variantOf(stop.index);
     const { time, signal } = progress === null ? { time: STILL_TIME, signal: null } : loopTime(progress, seconds);
@@ -553,127 +586,160 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
     if (staged) stageAura(lit.back, fields.back, hues, gather, stop, 0.5);
     else Object.assign(lit[face], settled[face]);
     lights[face].wash(ctx, { width, height, time: face === "back" ? STILL_TIME + stop.index * 0.21 * (1 - 0.8 * gather) : time, signal: face === "back" ? null : signal, detail: DETAIL });
-    const exposure = progress === null ? 0 : exposureAt(progress, seconds);
-    const expose = () => {
-      if (!exposure) return;
-      ctx.fillStyle = exposure > 0 ? `rgba(255, 255, 255, ${exposure})` : `rgba(0, 0, 0, ${-exposure})`;
-      ctx.fillRect(0, 0, width, height);
-    };
     if (face === "front") {
       ctx.drawImage(sheets.front[variant], 0, 0);
-      expose();
       return;
     }
     const shift = progress === null ? { x: 0, y: 0 } : registerAt(stop.index);
     const size = (PIXEL * width) / CARD.width;
-    if (form < 1) grainOn(ctx, face, width, height, variant);
+    if (form < 1) grainOn(ctx, face, variant);
     ctx.save();
     ctx.translate(shift.x * size, shift.y * size);
     paintRings(ctx, width, gather, stop);
     if (form < 1) traceBack(ctx, width, form, variant);
     else ctx.drawImage(sheets.back[variant], 0, 0);
     ctx.restore();
-    expose();
   };
 
-  const press = (face: CardFace, progress: number, width: number, height: number, act: Act, moment: string, seconds = CARD.seconds) => {
+  const press = (face: CardFace, progress: number | null, act: Act, moment: string, seconds = CARD.seconds) => {
     if (pressed === moment) return;
     pressed = moment;
-    if (leaf.width !== width) {
-      leaf.width = width;
-      leaf.height = height;
-    }
-    paintFace(leaf.getContext("2d")!, face, progress, width, act, seconds);
+    paintFace(leaf.getContext("2d")!, face, progress, act, seconds);
   };
 
-  const paintAround = (width: number, height: number, share: number, lean: number, act: Act) => {
-    if (behind.width !== width) {
-      behind.width = width;
-      behind.height = height;
-    }
+  const surround = (progress: number, share: number, index: number, moment: string) => {
+    if (surrounded === moment) return;
+    surrounded = moment;
+    const { width, height } = sheet;
     const ctx = behind.getContext("2d")!;
-    stageAura(beneath, fields.back, hues, act.gather, act.stop, 0.5);
-    Object.assign(around, settled.front, { motion: { ...settled.front.motion } });
-    blendAura(around, beneath, share);
-    around.surface = around.surface.map((value, i) => value + (haze[i] - value) * HAZE * lean * lean) as PreparedAura["surface"];
-    aside.wash(ctx, { width, height, time: STILL_TIME, signal: null, detail: GROUND_DETAIL });
-    grainOn(ctx, "front", width, height, act.stop.index);
+    const { aura: ground, time } = driftGround(grounds.front, progress);
+    if (share < 1) blendAura(ground, driftGround(grounds.back, progress).aura, share);
+    Object.assign(around, ground);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    ctx.translate((width * (1 - GROUND_REACH)) / 2, (height * (1 - GROUND_REACH)) / 2);
+    aside.wash(ctx, { width: width * GROUND_REACH, height: height * GROUND_REACH, time, signal: null, detail: GROUND_DETAIL });
+    ctx.restore();
+    grainOn(ctx, "front", index, 1, 0, 0);
+  };
+
+  const develop = (ctx: Context, index: number, exposure: number) => {
+    const { width, height } = sheet;
+    const [x, y] = FILM_SHIFTS[index % FILM_SHIFTS.length];
+    ctx.drawImage(emulsion, (-x * width) / CARD.width, (-y * width) / CARD.width);
+    if (!exposure) return;
+    ctx.fillStyle = exposure > 0 ? `rgba(255, 255, 255, ${exposure})` : `rgba(0, 0, 0, ${-exposure})`;
+    ctx.fillRect(0, 0, width, height);
+  };
+
+  const spin = (ctx: Context, angle: number) => {
+    const { width, height, wide, tall } = sheet;
+    const distance = (LEAF.distance * width) / CARD.width;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const size = 1 - LEAF.dip * sin * sin;
+    const project = (at: number) => {
+      const depth = distance / (distance + at * sin);
+      return { x: width / 2 + at * cos * depth, depth };
+    };
+    ctx.imageSmoothingQuality = "low";
+    const step = (wide * size) / LEAF.slices;
+    const cut = wide / LEAF.slices;
+    const edge = (wide * size) / 2;
+    for (let i = 0; i < LEAF.slices; i++) {
+      const from = project(i * step - edge);
+      const to = project((i + 1) * step - edge);
+      const high = tall * size * ((from.depth + to.depth) / 2);
+      ctx.drawImage(leaf, i * cut, 0, cut, tall, from.x, (height - high) / 2, Math.max(0.5, to.x - from.x) + 0.6, high);
+    }
+    const near = project(-edge);
+    const far = project(edge);
+    const { color, amount } = sheenOf(angle);
+    const light = ctx.createLinearGradient(near.x, 0, far.x, 0);
+    light.addColorStop(0, `rgba(${color}, ${amount * 0.55})`);
+    light.addColorStop(1, `rgba(${color}, ${amount})`);
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(near.x, (height - tall * size * near.depth) / 2);
+    ctx.lineTo(far.x + 0.6, (height - tall * size * far.depth) / 2);
+    ctx.lineTo(far.x + 0.6, (height + tall * size * far.depth) / 2);
+    ctx.lineTo(near.x, (height + tall * size * near.depth) / 2);
+    ctx.fill();
+  };
+
+  const open = (canvas: HTMLCanvasElement): Context | null => {
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !canvas.width || !canvas.height) return null;
+    prepare(canvas.width);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    return ctx;
+  };
+
+  const compose = (canvas: HTMLCanvasElement, ctx: Context, angle: number, index: number, exposure: number) => {
+    const moment = `${pressed}|${surrounded}|${angle}`;
+    if (shown?.canvas === canvas && shown.moment === moment) {
+      ctx.fillStyle = "rgba(0, 0, 0, 0.01)";
+      ctx.fillRect(0, 0, 1, 1);
+      return;
+    }
+    shown = { canvas, moment };
+    ctx.drawImage(behind, 0, 0);
+    if (angle) spin(ctx, angle);
+    else ctx.drawImage(leaf, sheet.x, sheet.y);
+    develop(ctx, index, exposure);
+  };
+
+  const rest = (progress: number, seconds = CARD.seconds) => {
+    const stop = stopFrame((((progress % 1) + 1) % 1) * seconds);
+    return { act: { gather: 1, form: 1, stop }, at: stop.time / seconds, variant: variantOf(stop.index) };
   };
 
   return {
     drawFace(canvas, face, progress = null) {
-      const ctx = canvas.getContext("2d");
-      const { width, height } = canvas;
-      if (!ctx || !width || !height) return;
+      const ctx = open(canvas);
+      if (!ctx) return;
+      const share = face === "front" ? 1 : 0;
       if (progress === null) {
-        paintFace(ctx, face, null, width, { gather: 1, form: 1, stop: { index: 0, time: 0 } });
+        press(face, null, { gather: 1, form: 1, stop: { index: 0, time: 0 } }, `retrato:${face}`);
+        surround(0, share, 0, `retrato:${face}`);
+        compose(canvas, ctx, 0, 0, 0);
         return;
       }
-      const stop = stopFrame(wrapped(progress));
-      press(face, stop.time / CARD.seconds, width, height, { gather: 1, form: 1, stop }, `posto:${face}:${width}:${stop.index}`);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(leaf, 0, 0);
+      const { act, at, variant } = rest(progress);
+      press(face, at, act, `posto:${face}:${act.stop.index}`);
+      surround(at, share, variant, `posto:${face}:${act.stop.index}`);
+      compose(canvas, ctx, 0, variant, exposureAt(at));
     },
-    drawScene(canvas, progress, { mode = "flip", open = false } = {}) {
-      const { width, height } = canvas;
-      const ctx = canvas.getContext("2d");
-      if (!ctx || !width || !height) return;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
+    drawTurn(canvas, to, amount, progress) {
+      const ctx = open(canvas);
+      if (!ctx) return;
+      const { face, angle, share } = flipAt(to, amount);
+      const { act, at, variant } = rest(progress);
+      press(face, at, act, `posto:${face}:${act.stop.index}`);
+      surround(at, share, variant, `giro:${share}:${act.stop.index}`);
+      compose(canvas, ctx, angle, variant, exposureAt(at));
+    },
+    drawScene(canvas, progress, { mode = "flip" } = {}) {
+      const ctx = open(canvas);
+      if (!ctx) return;
       if (mode === "front") {
         const seconds = VIDEO_SECONDS.front;
-        const stop = stopFrame((((progress % 1) + 1) % 1) * seconds);
-        press("front", stop.time / seconds, width, height, { gather: 1, form: 1, stop }, `aberta:${width}:${stop.index}`, seconds);
-        ctx.drawImage(leaf, 0, 0);
+        const { act, at, variant } = rest(progress, seconds);
+        press("front", at, act, `aberta:${act.stop.index}`, seconds);
+        surround(at, 1, variant, `aberta:${act.stop.index}`);
+        compose(canvas, ctx, 0, variant, exposureAt(at, seconds));
         return;
       }
       const { face, angle, share } = turnAt(progress);
       const act = actAt(progress);
-      const anchor = angle ? anchorOf(face, progress) : stopFrame(wrapped(progress)).time / CARD.seconds;
-      press(face, anchor, width, height, angle ? actAt(anchor) : act, `${face}:${width}:${angle ? `giro:${anchor}` : act.stop.index}`);
-      if (!angle) {
-        ctx.drawImage(leaf, 0, 0);
-        return;
-      }
-      if (open) ctx.clearRect(0, 0, width, height);
-      else {
-        const backdrop = `${width}:${act.stop.index}`;
-        if (surrounded !== backdrop) paintAround(width, height, share, Math.sin(angle), act);
-        surrounded = backdrop;
-        ctx.drawImage(behind, 0, 0);
-      }
-      const distance = (LEAF.distance * width) / CARD.width;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const size = 1 - LEAF.dip * sin * sin;
-      const wide = width * size;
-      const tall = height * size;
-      const project = (at: number) => {
-        const depth = distance / (distance + at * sin);
-        return { x: width / 2 + at * cos * depth, depth };
-      };
-      ctx.imageSmoothingQuality = "low";
-      const step = wide / LEAF.slices;
-      const cut = width / LEAF.slices;
-      for (let i = 0; i < LEAF.slices; i++) {
-        const from = project(i * step - wide / 2);
-        const to = project((i + 1) * step - wide / 2);
-        const span = tall * ((from.depth + to.depth) / 2);
-        ctx.drawImage(leaf, i * cut, 0, cut, height, from.x, (height - span) / 2, Math.max(0.5, to.x - from.x) + 0.6, span);
-      }
-      const near = project(-wide / 2);
-      const far = project(wide / 2);
-      const { color, amount } = sheenOf(angle);
-      const light = ctx.createLinearGradient(near.x, 0, far.x, 0);
-      light.addColorStop(0, `rgba(${color}, ${amount * 0.55})`);
-      light.addColorStop(1, `rgba(${color}, ${amount})`);
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.moveTo(near.x, (height - tall * near.depth) / 2);
-      ctx.lineTo(far.x + 0.6, (height - tall * far.depth) / 2);
-      ctx.lineTo(far.x + 0.6, (height + tall * far.depth) / 2);
-      ctx.lineTo(near.x, (height + tall * near.depth) / 2);
-      ctx.fill();
+      const { index, time } = stopFrame(wrapped(progress));
+      const at = time / CARD.seconds;
+      const anchor = angle ? anchorOf(face, progress) : at;
+      press(face, anchor, angle ? actAt(anchor) : act, `${face}:${angle ? `giro:${anchor}` : index}`);
+      const beat = angle ? Math.floor(wrapped(progress) * GROUND_RATE) : index;
+      surround(at, share, variantOf(index), `${angle ? "giro" : "pouso"}:${face}:${beat}`);
+      compose(canvas, ctx, angle, variantOf(index), exposureAt(at));
     },
     dispose() {
       for (const face of FACES) lights[face].dispose();
@@ -682,6 +748,7 @@ export function createCardRenderer({ aura, songs, covers, hues: given }: CardInp
       owned.length = 0;
       printed = 0;
       pressed = surrounded = "";
+      shown = null;
     },
   };
 }

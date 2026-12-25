@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRitualAura, buildSynastryAura, buildTrackAura, type AuraTrackInput } from "../aura";
-import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, measure, VIDEO_SECONDS, type CardFace } from "../cardLayout";
-import { actAt, backFieldOf, createCardRenderer, exposureAt, letterForm, loopTime, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
-import { GRAIN_PEAK, paintGrain } from "../auraRender";
-import { contrastRatio, hexToRgb, rgbToHex } from "../color";
+import { CARD, CARD_SAFE, cardTexts, COLOPHON, FACES, CROWN, FOOT, layoutFront, loadCardFonts, measure, sheetOf, VIDEO_SECONDS, type CardFace } from "../cardLayout";
+import { actAt, backFieldOf, createCardRenderer, exposureAt, flipAt, letterForm, loopTime, quietOf, sheenOf, strokeForm, toDuotone, turnAt, turnEase, variantOf, type CardInput } from "../cardRender";
+import { GRAIN_PEAK, paintAura, paintGrain, prepareAura, STILL_TIME, type PreparedAura } from "../auraRender";
+import { driftGround, GROUND_REACH, groundOf, openEdge } from "../cardGround";
+import { contrastRatio, hexToOklab, hexToRgb, oklabToHex, rgbToHex } from "../color";
 import { versoOf } from "../engraving";
 import { paletteFromPixels } from "../palette";
 import { plateOf } from "../plate";
@@ -64,6 +65,8 @@ const CASES: [string, CardInput][] = [
   ["sem nenhuma capa", inputOf([track("11", "#143c8c"), track("12", "#ffd23f"), track("13", "#40102a")], false)],
   ["com títulos longos", inputOf([track("11", "#143c8c", "Has It Leaked (A Very Long Live Session Title at Paris La Défense Arena)")])],
 ];
+
+const SHEET = sheetOf(CARD.width);
 
 function setup(input: CardInput, width: number = CARD.width) {
   const calls: Call[] = [];
@@ -128,9 +131,11 @@ describe("cartão de duas faces", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     const { aura } = inputOf([track("11", "#143c8c")]);
     const extreme = { ...aura, symbols: { number: "1212" as const, archetype: "Constelação de Terra Vermelha", reading: "Graves e agudos dormem na mesma cama, com sol entre as folhas. Há um fio aceso entre o que você pensa e o que vem." } };
-    expect(CROWN / CARD.height).toBeLessThan(0.08);
-    expect(1 - FOOT / CARD.height).toBeGreaterThanOrEqual(0.07);
-    expect(1 - FOOT / CARD.height).toBeLessThanOrEqual(0.08);
+    const margin = (inside: number) => (SHEET.y + (inside * SHEET.tall) / CARD.height) / CARD.height;
+    expect(margin(CROWN)).toBeGreaterThan(0.09);
+    expect(margin(CROWN)).toBeLessThan(0.11);
+    expect(margin(CARD.height - FOOT)).toBeGreaterThan(0.09);
+    expect(margin(CARD.height - FOOT)).toBeLessThan(0.11);
     for (const subject of [aura, extreme]) {
       for (const songs of [1, 2, 3]) {
         const plan = layoutFront(ctx, subject, songs);
@@ -200,7 +205,7 @@ describe("virada do cartão", () => {
     for (const progress of [0, 0.15, 0.34, 0.38, 0.42, 0.6, 0.93, 0.97, 1]) {
       calls.length = 0;
       renderer.drawScene(target, progress);
-      const slices = calls.filter(({ name, args }) => name === "drawImage" && args.length === 9 && args[4] === CARD.height);
+      const slices = calls.filter(({ name, args }) => name === "drawImage" && args.length === 9 && args[4] === SHEET.tall);
       expect(slices.length > 0).toBe(turnAt(progress).angle !== 0);
       for (const { args } of slices) expect(args.slice(1).every((value) => Number.isFinite(value))).toBe(true);
     }
@@ -257,28 +262,35 @@ describe("virada do cartão", () => {
     expect(acts.at(-1)!.gather).toBe(0);
   });
 
-  it("nunca pinta um bloco liso atrás da carta e deixa a prévia vazada", () => {
-    const { calls, renderer, target } = setup(CASES[4][1]);
+  it("gira a carta sobre o gradiente externo, sem bloco liso nem quadro vazado", () => {
+    const { calls, canvases, renderer, target } = setup(CASES[4][1]);
     renderer.drawScene(target, 0.1);
-    calls.length = 0;
-    renderer.drawScene(target, 0.38);
-    expect(calls.some(({ name }) => name === "clearRect")).toBe(false);
-    const blocks = calls.filter(({ name, args }) => name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}`);
-    for (const { fill } of blocks) expect(Number(/, ([\d.e-]+)\)$/.exec(fill)![1])).toBeLessThan(0.02);
-    expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === CARD.width && args[4] === CARD.height)).toBe(true);
-    calls.length = 0;
-    renderer.drawScene(target, 0.38, { open: true });
-    expect(calls.filter(({ name }) => name === "clearRect")).toHaveLength(1);
+    const ground = canvases.find(({ width, height }) => width === CARD.width && height === CARD.height)!;
+    const turning = Array.from({ length: 282 }, (_, i) => i / 282).filter((progress) => turnAt(progress).angle);
+    let repainted = 0;
+    for (const progress of turning) {
+      calls.length = 0;
+      renderer.drawScene(target, progress);
+      expect(calls.some(({ name }) => name === "clearRect")).toBe(false);
+      const behind = calls.findIndex(({ name, args }) => name === "drawImage" && args[0] === ground && args[1] === 0 && args[2] === 0);
+      const leaf = calls.findIndex(({ name, args }) => name === "drawImage" && args.length === 9);
+      expect(behind).toBeGreaterThanOrEqual(0);
+      expect(leaf).toBeGreaterThan(behind);
+      if (calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && Math.abs((args[3] as number) - CARD.width * GROUND_REACH) < 1)) repainted++;
+      const blocks = calls.filter(({ name, args, fill }) => name === "fillRect" && args.join() === `0,0,${CARD.width},${CARD.height}` && fill.startsWith("rgba"));
+      for (const { fill } of blocks) expect(Number(/, ([\d.e-]+)\)$/.exec(fill)![1])).toBeLessThan(0.02);
+    }
+    expect(repainted / (turning.length / 30)).toBeGreaterThanOrEqual(12);
   });
 
   it("guarda a face por alguns quadros durante a virada", () => {
     const { calls, renderer, target } = setup(CASES[4][1]);
-    renderer.drawScene(target, 0.37, { open: true });
-    const washes = () => calls.filter(({ name }) => name === "putImageData").length;
+    renderer.drawScene(target, 0.37);
+    const washes = () => calls.filter(({ name, args }) => name === "drawImage" && args.length === 5 && args[3] === SHEET.wide).length;
     const before = washes();
-    renderer.drawScene(target, 0.3701, { open: true });
+    renderer.drawScene(target, 0.3701);
     expect(washes()).toBe(before);
-    renderer.drawScene(target, 0.42, { open: true });
+    renderer.drawScene(target, 0.42);
     expect(washes()).toBeGreaterThan(before);
   });
 
@@ -385,6 +397,20 @@ describe("virada do cartão", () => {
     }
   });
 
+  it("firma a tinta miúda e abre as bordas escuras sem perder o contraste AA", () => {
+    for (const [, { aura }] of CASES) {
+      const { field } = aura;
+      const quiet = quietOf(field);
+      for (const base of [field, backFieldOf(field)]) {
+        const edge = oklabToHex(openEdge(prepareAura(base), base).surface);
+        for (const color of [edge, ...base.layers.map((layer) => layer.color)]) {
+          expect(contrastRatio(field.ink, color)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(quiet, color)).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   it("entrega a frente nítida desde o primeiro quadro da virada, sem camada borrada", () => {
     const { calls, canvases, renderer, target } = setup(CASES[0][1]);
     renderer.drawScene(target, 0);
@@ -393,9 +419,9 @@ describe("virada do cartão", () => {
     for (const progress of [turning[0], 4.25 / CARD.seconds, 4.31 / CARD.seconds, 4.6 / CARD.seconds, 6 / CARD.seconds, turning.at(-1)!]) {
       calls.length = 0;
       renderer.drawScene(target, progress);
-      const prints = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3 && (args[0] as HTMLCanvasElement).width === CARD.width);
+      const prints = calls.filter(({ name, args }) => name === "drawImage" && (args[0] as HTMLCanvasElement).width === SHEET.wide);
       expect(prints.length).toBeGreaterThan(0);
-      for (const { args } of prints) pictures.add(args[0]);
+      for (const { args } of prints) if (args.length === 3 && args[1] === 0) pictures.add(args[0]);
       expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 5 && (args[0] as HTMLCanvasElement).width > 80 && (args[0] as HTMLCanvasElement).width < CARD.width / 2)).toBe(false);
     }
     expect(pictures.size).toBeGreaterThan(1);
@@ -415,10 +441,10 @@ describe("virada do cartão", () => {
     const ctx = fakeCanvas([]).getContext("2d")!;
     for (const [, input] of CASES) {
       const plan = layoutFront(ctx, input.aura, input.songs.length);
-      expect(plan.number.size).toBeLessThanOrEqual(800);
-      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(837);
-      expect(plan.title.size).toBeLessThanOrEqual(128);
-      expect(plan.reading.size).toBeLessThanOrEqual(48);
+      expect(plan.number.size).toBeLessThanOrEqual(860);
+      expect(measure(ctx, input.aura.symbols.number, plan.number)).toBeLessThanOrEqual(901);
+      expect(plan.title.size).toBeLessThanOrEqual(138);
+      expect(plan.reading.size).toBeLessThanOrEqual(50);
       expect(plan.leading / plan.reading.size).toBeGreaterThanOrEqual(1.3);
       expect(plan.rule - plan.end).toBeGreaterThanOrEqual(56);
     }
@@ -447,10 +473,11 @@ describe("vídeo só com a frente", () => {
 
   it.each(CASES)("desenha apenas a frente nítida em todo o ciclo da aura %s", (_name, input) => {
     const { calls, canvases, renderer, target } = setup(input);
+    const lastPrint = () => calls.filter(({ name, args }) => name === "drawImage" && args.length === 3 && args[1] === 0 && (args[0] as HTMLCanvasElement).width === SHEET.wide).at(-1)!.args[0];
     renderer.drawFace(target, "back");
-    const backPrint = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0];
+    const backPrint = lastPrint();
     renderer.drawFace(target, "front");
-    const frontPrint = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).at(-1)!.args[0];
+    const frontPrint = lastPrint();
     const at = (canvas: unknown) => canvases.indexOf(canvas as HTMLCanvasElement);
     const sheets = new Set(Array.from({ length: 4 }, (_, i) => canvases[at(frontPrint) + i]));
     expect(sheets.has(backPrint as HTMLCanvasElement)).toBe(false);
@@ -462,7 +489,8 @@ describe("vídeo só com a frente", () => {
       expect(calls.some(({ name }) => ["rotate", "ellipse", "strokeText", "clearRect", "createLinearGradient"].includes(name))).toBe(false);
       const pictures = calls.filter(({ name, args }) => name === "drawImage" && args.length === 3).map(({ args }) => args[0]);
       expect(calls.some(({ name, args }) => name === "drawImage" && args.length === 9)).toBe(false);
-      if (pictures.length > 1) {
+      expect([0, 4]).toContain(pictures.length);
+      if (pictures.length) {
         drawings++;
         expect(sheets.has(pictures[0] as HTMLCanvasElement)).toBe(true);
         seen.add(pictures[0]);
@@ -490,6 +518,175 @@ describe("vídeo só com a frente", () => {
     renderer.drawScene(target, 0.5, { mode: "front" });
     renderer.dispose();
     expect(canvases.every(({ width, height }) => width === 0 && height === 0)).toBe(true);
+  });
+});
+
+describe("passe-partout de dois gradientes", () => {
+  type Lab = [number, number, number];
+  const WIDTH = 108;
+  const HEIGHT = 192;
+  const gap = (a: Lab, b: Lab) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  function painted(aura: PreparedAura, width: number, height: number, time: number, signal = null as Parameters<typeof paintAura>[1]["signal"]) {
+    const out = new Uint8ClampedArray(width * height * 4);
+    paintAura(aura, { width, height, time, signal }, out);
+    return (x: number, y: number): Lab => {
+      const at = (Math.min(height - 1, Math.max(0, Math.floor(y))) * width + Math.min(width - 1, Math.max(0, Math.floor(x)))) * 4;
+      return hexToOklab(rgbToHex({ r: out[at], g: out[at + 1], b: out[at + 2] }));
+    };
+  }
+
+  function groundAt(base: PreparedAura, progress: number) {
+    const { aura, time } = driftGround(base, progress);
+    const [wide, tall] = [Math.round(WIDTH * GROUND_REACH), Math.round(HEIGHT * GROUND_REACH)];
+    const read = painted(aura, wide, tall, time);
+    return (x: number, y: number) => read(x * WIDTH + (wide - WIDTH) / 2, y * HEIGHT + (tall - HEIGHT) / 2);
+  }
+
+  const rim = Array.from({ length: 48 }, (_, i) => {
+    const along = 0.06 + (0.88 * (i % 12)) / 11;
+    return [
+      { out: [along, 0.025], within: [along, 0.01] },
+      { out: [along, 0.975], within: [along, 0.99] },
+      { out: [0.025, along], within: [0.015, along] },
+      { out: [0.975, along], within: [0.985, along] },
+    ][Math.floor(i / 12)];
+  });
+
+  it("enquadra a carta em proporção exata, com margens de cinco por cento", () => {
+    expect(SHEET).toEqual({ width: 1080, height: 1920, x: 54, y: 96, wide: 972, tall: 1728 });
+    for (const width of [540, 720, 1080]) {
+      const { x, y, wide, tall, height } = sheetOf(width);
+      expect(wide / tall).toBeCloseTo(CARD.width / CARD.height, 3);
+      expect(x / width).toBeGreaterThanOrEqual(0.05);
+      expect(x / width).toBeLessThanOrEqual(0.06);
+      expect(y / height).toBeGreaterThanOrEqual(0.045);
+      expect(y / height).toBeLessThanOrEqual(0.055);
+      expect(x * 2 + wide).toBe(width);
+      expect(Math.abs(y * 2 + tall - height)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it.each(CASES)("separa carta e fundo só pelo encontro de tons na aura %s", (_name, { aura }) => {
+    for (const field of [aura.field, backFieldOf(aura.field)]) {
+      const ground = groundAt(groundOf(field), 0);
+      const card = painted(openEdge(prepareAura(field), field), 97, 173, STILL_TIME);
+      const outside = rim.map(({ out: [x, y] }) => ground(x, y));
+      const gaps = rim.map(({ within: [x, y] }, i) => gap(outside[i], card(x * 97, y * 173))).sort((a, b) => a - b);
+      expect(Math.max(...outside.flatMap((a) => outside.map((b) => gap(a, b))))).toBeGreaterThan(0.045);
+      expect(gaps[Math.floor(gaps.length / 2)]).toBeGreaterThan(0.03);
+      expect(gaps.filter((value) => value > 0.015).length / gaps.length).toBeGreaterThan(0.8);
+    }
+  });
+
+  it("usa a mesma família de cores, com a luz do lado oposto", () => {
+    const hueOf = ([, a, b]: Lab) => Math.atan2(b, a);
+    for (const [, { aura }] of CASES) {
+      const { field } = aura;
+      const ground = groundOf(field);
+      expect(ground.layers).toHaveLength(field.layers.length);
+      const at = field.layers.findIndex(({ role }) => role === "halo");
+      const { x, y, color } = field.layers[at];
+      const across = ground.layers[at];
+      expect((across.x - 0.5) * (x - 0.5) + (across.y - 0.5) * (y - 0.5)).toBeLessThanOrEqual(0);
+      const turn = Math.abs(hueOf(across.color as Lab) - hueOf(hexToOklab(color) as Lab));
+      if (Math.hypot(across.color[1], across.color[2]) > 0.03) expect(Math.min(turn, Math.PI * 2 - turn)).toBeLessThan(0.2);
+      expect(gap(across.color as Lab, hexToOklab(color) as Lab)).toBeLessThan(0.14);
+    }
+  });
+
+  it("move o fundo em sentido contrário, mais devagar que a carta e sem salto no ciclo", () => {
+    for (const [, { aura }] of [CASES[1], CASES[2], CASES[4]]) {
+      const ground = groundOf(aura.field);
+      const card = openEdge(prepareAura(aura.field), aura.field);
+      const { front: seconds } = VIDEO_SECONDS;
+      let [outer, inner] = [0, 0];
+      const spots = Array.from({ length: 80 }, (_, i) => [((i % 8) + 0.5) / 8, (Math.floor(i / 8) + 0.5) / 10]);
+      for (let i = 0; i < 6; i++) {
+        const [from, to] = [groundAt(ground, i / 6), groundAt(ground, i / 6 + 1 / 20)];
+        const [first, next] = [loopTime(i / 6, seconds), loopTime(i / 6 + 1 / 20, seconds)];
+        const [before, after] = [painted(card, 97, 173, first.time, first.signal), painted(card, 97, 173, next.time, next.signal)];
+        for (const [x, y] of spots) {
+          outer += gap(from(x, y), to(x, y));
+          inner += gap(before(x * 97, y * 173), after(x * 97, y * 173));
+        }
+      }
+      expect(outer).toBeGreaterThan(0);
+      expect(outer).toBeLessThan(inner * 0.7);
+      expect(driftGround(ground, 0.25).time).toBeLessThan(STILL_TIME);
+      expect(loopTime(0.25, seconds).time).toBeGreaterThan(STILL_TIME);
+      const [start, end] = [driftGround(ground, 0), driftGround(ground, 1)];
+      expect(end.time).toBeCloseTo(start.time, 6);
+      end.aura.layers.forEach(({ x, y }, i) => {
+        expect(x).toBeCloseTo(start.aura.layers[i].x, 6);
+        expect(y).toBeCloseTo(start.aura.layers[i].y, 6);
+      });
+    }
+  });
+
+  it("cobre margem, carta e texto com a mesma película, por último", () => {
+    for (const paint of [
+      (renderer: ReturnType<typeof setup>["renderer"], target: HTMLCanvasElement) => renderer.drawFace(target, "front"),
+      (renderer: ReturnType<typeof setup>["renderer"], target: HTMLCanvasElement) => renderer.drawFace(target, "back", 0.3),
+      (renderer: ReturnType<typeof setup>["renderer"], target: HTMLCanvasElement) => renderer.drawScene(target, 0.4),
+      (renderer: ReturnType<typeof setup>["renderer"], target: HTMLCanvasElement) => renderer.drawScene(target, 0.4, { mode: "front" }),
+      (renderer: ReturnType<typeof setup>["renderer"], target: HTMLCanvasElement) => renderer.drawTurn(target, "back", 0.4, 0.2),
+    ]) {
+      const { calls, renderer, target } = setup(CASES[0][1]);
+      paint(renderer, target);
+      const pictures = calls.filter(({ name }) => name === "drawImage");
+      const [film, x, y] = pictures.at(-1)!.args as [HTMLCanvasElement, number, number];
+      expect(film.width).toBeGreaterThan(CARD.width);
+      expect(x).toBeLessThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(0);
+      expect(x + film.width).toBeGreaterThanOrEqual(CARD.width);
+      expect(y + film.height).toBeGreaterThanOrEqual(CARD.height);
+    }
+  });
+
+  it("só recompõe o quadro quando algo mudou, e nunca confunde dois quadros", () => {
+    const { calls, renderer, target } = setup(CASES[0][1]);
+    const drawn = (paint: () => void) => {
+      calls.length = 0;
+      paint();
+      return calls.filter(({ name }) => name === "drawImage").length;
+    };
+    const other = fakeCanvas(calls);
+    other.width = target.width;
+    other.height = target.height;
+    expect(drawn(() => renderer.drawFace(target, "front"))).toBeGreaterThan(2);
+    expect(drawn(() => renderer.drawFace(target, "front"))).toBe(0);
+    expect(drawn(() => renderer.drawFace(other, "front"))).toBe(3);
+    expect(drawn(() => renderer.drawFace(target, "front"))).toBe(3);
+    expect(drawn(() => renderer.drawFace(target, "back"))).toBeGreaterThan(3);
+  });
+
+  it("monta PNG, prévia e vídeo na mesma ordem: fundo, carta e película", () => {
+    const { calls, renderer, target } = setup(CASES[3][1]);
+    const orderOf = (paint: () => void) => {
+      calls.length = 0;
+      paint();
+      return calls
+        .filter(({ name, args }) => name === "drawImage" && args.length === 3)
+        .slice(-3)
+        .map(({ args }) => [(args[0] as HTMLCanvasElement).width, args[1], args[2]].slice(0, (args[0] as HTMLCanvasElement).width > CARD.width ? 1 : 3).join());
+    };
+    const still = orderOf(() => renderer.drawFace(target, "front"));
+    expect(still[0]).toBe(`${CARD.width},0,0`);
+    expect(still[1]).toBe(`${SHEET.wide},${SHEET.x},${SHEET.y}`);
+    expect(orderOf(() => renderer.drawFace(target, "front", 0.4))).toEqual(still);
+    expect(orderOf(() => renderer.drawScene(target, 0.6))).toEqual(still);
+    expect(orderOf(() => renderer.drawScene(target, 0.6, { mode: "front" }))).toEqual(still);
+  });
+
+  it("vira a prévia da imagem de um lado ao outro sem perder o fundo", () => {
+    expect(flipAt("back", 0)).toEqual({ face: "front", angle: 0, share: 1 });
+    expect(flipAt("back", 1)).toEqual({ face: "back", angle: 0, share: 0 });
+    expect(flipAt("front", 0)).toEqual({ face: "back", angle: 0, share: 0 });
+    expect(flipAt("front", 1)).toEqual({ face: "front", angle: 0, share: 1 });
+    const steps = Array.from({ length: 201 }, (_, i) => flipAt("back", i / 200));
+    expect(steps.every(({ angle }) => Math.abs(angle) <= Math.PI / 2 + 0.01)).toBe(true);
+    expect(steps.filter(({ face }, i) => i && face !== steps[i - 1].face)).toHaveLength(1);
   });
 });
 
